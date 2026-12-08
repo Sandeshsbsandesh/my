@@ -13,7 +13,6 @@ import {
   runCron,
   setDefaultSequence,
   updateSequenceSteps,
-  ensureTenant,
 } from "../functions/_lib/crm-service.js"
 import { listOccasions } from "../functions/_lib/crm-occasions.js"
 import {
@@ -40,6 +39,21 @@ import {
   upsertWhatsappTemplate,
 } from "../functions/_lib/crm-channels.js"
 import { sqlClient } from "../functions/_lib/crm-db.js"
+import {
+  authErrorStatus,
+  createWorkspaceForUser,
+  listWorkspacesForUser,
+  requireOrgAccess,
+  requireUser,
+} from "../functions/_lib/crm-auth.js"
+import { onRequest as authOnRequest } from "../functions/api/crm/auth.js"
+import { onRequest as influencersOnRequest } from "../functions/api/crm/influencers.js"
+import { onRequest as contentOnRequest } from "../functions/api/crm/content.js"
+import { onRequest as publisherOnRequest } from "../functions/api/crm/publisher.js"
+import { onRequest as boostPrOnRequest } from "../functions/api/crm/boost-pr.js"
+import { onRequest as campaignsOnRequest } from "../functions/api/crm/campaigns.js"
+import { onRequest as designPrintOnRequest } from "../functions/api/crm/design-print.js"
+import { onRequest as creatorsOnRequest } from "../functions/api/crm/creators.js"
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 
@@ -116,8 +130,100 @@ export function crmApiPlugin() {
 
         const env = localEnv()
         const slug = url.searchParams.get("org") || "goodkarma"
+        const requestLike = {
+          method: req.method,
+          headers: headersFromNode(req),
+          json: async () => JSON.parse((await readBody(req)) || "{}"),
+          url: url.toString(),
+        }
 
         try {
+          if (
+            pathname === "/api/crm/auth" ||
+            pathname === "/api/crm/influencers" ||
+            pathname === "/api/crm/content" ||
+            pathname === "/api/crm/publisher" ||
+            pathname === "/api/crm/boost-pr" ||
+            pathname === "/api/crm/campaigns" ||
+            pathname === "/api/crm/design-print" ||
+            pathname === "/api/crm/creators"
+          ) {
+            const handler =
+              pathname === "/api/crm/auth"
+                ? authOnRequest
+                : pathname === "/api/crm/influencers"
+                  ? influencersOnRequest
+                  : pathname === "/api/crm/content"
+                    ? contentOnRequest
+                    : pathname === "/api/crm/publisher"
+                      ? publisherOnRequest
+                      : pathname === "/api/crm/boost-pr"
+                        ? boostPrOnRequest
+                        : pathname === "/api/crm/campaigns"
+                          ? campaignsOnRequest
+                          : pathname === "/api/crm/design-print"
+                            ? designPrintOnRequest
+                            : creatorsOnRequest
+            const response = await handler({
+              request: new Request(url.toString(), {
+                method: req.method,
+                headers: req.headers,
+                body: ["GET", "HEAD"].includes(req.method || "GET")
+                  ? undefined
+                  : await readBody(req),
+              }),
+              env,
+            })
+            const text = await response.text()
+            res.statusCode = response.status
+            res.setHeader("content-type", "application/json; charset=utf-8")
+            res.setHeader("cache-control", "no-store")
+            return res.end(text)
+          }
+
+          if (pathname === "/api/crm/workspaces") {
+            const user = await requireUser(requestLike, env)
+            const sql = sqlClient(env)
+            if (req.method === "GET") {
+              const workspaces = await listWorkspacesForUser(sql, user, env)
+              return send(res, 200, {
+                ok: true,
+                workspaces: workspaces.map((w) => ({
+                  id: w.slug,
+                  name: w.name,
+                  slug: w.slug,
+                  role: w.role,
+                  createdAt: w.created_at,
+                })),
+              })
+            }
+            if (req.method === "POST") {
+              const payload = JSON.parse((await readBody(req)) || "{}")
+              const workspace = await createWorkspaceForUser(sql, user, String(payload.name || ""))
+              return send(res, 200, {
+                ok: true,
+                workspace: {
+                  id: workspace.slug,
+                  name: workspace.name,
+                  slug: workspace.slug,
+                  role: workspace.role,
+                },
+              })
+            }
+            return send(res, 405, { ok: false, error: "Use GET or POST" })
+          }
+
+          const isPublic =
+            pathname.startsWith("/api/crm/webhooks/") ||
+            pathname === "/api/crm/cron" ||
+            (pathname === "/api/crm/forms" &&
+              req.method === "POST" &&
+              (url.searchParams.get("action") === "submit" || url.searchParams.get("key")))
+
+          if (!isPublic) {
+            await requireOrgAccess(requestLike, env, slug)
+          }
+
           if (pathname === "/api/crm/overview" && req.method === "GET") {
             const data = await getOverview(env, slug)
             return send(res, 200, { ok: true, ...data })
@@ -343,7 +449,6 @@ export function crmApiPlugin() {
             const leadId = payload.leadId || payload.lead_id || null
             if (leadId) {
               const sql = sqlClient(env)
-              await ensureTenant(sql, slug)
               await sql`
                 update scheduled_jobs
                 set scheduled_at = now(),
@@ -368,6 +473,10 @@ export function crmApiPlugin() {
         } catch (error) {
           console.error("crm api failed", pathname, error)
           const message = error instanceof Error ? error.message : "CRM API failed"
+          const authStatus = authErrorStatus(error)
+          if (authStatus === 401 || authStatus === 403 || authStatus === 404) {
+            return send(res, authStatus, { ok: false, error: message })
+          }
           const status = /required|valid email|already exists|unsubscribe/i.test(message) ? 400 : 500
           return send(res, status, { ok: false, error: message })
         }

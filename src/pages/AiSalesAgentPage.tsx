@@ -2,20 +2,24 @@ import { Link } from "react-router-dom"
 import { ArrowRight, ArrowUpRight } from "lucide-react"
 import { Button } from "../components/Button"
 import { CinematicAgentHero } from "../components/CinematicAgentHero"
+import { FaqSeoSection } from "../components/FaqSeoSection"
 import { IntegrationFlowVideo } from "../components/IntegrationFlowVideo"
 import { MaskHeading, Reveal } from "../components/motion"
 import { SectionLabel } from "../components/SectionLabel"
 import { Seo } from "../components/Seo"
 import { absoluteUrl } from "../data/seo"
+import {
+  aiSalesFaqs,
+  aiSalesPageSeo,
+  breadcrumbJsonLd,
+  faqJsonLd,
+  serviceJsonLd,
+} from "../data/seoGrowth"
 import { salesAgentStory as story } from "../data/salesAgentStory"
 import { formatRupees, salesAgentPricing, site } from "../data/site"
 
-const TITLE = "Zebriyo AI Sales Agent | Lead follow-ups, WhatsApp, Meta Ads & calendar"
-const DESCRIPTION =
-  "Zebriyo AI Sales Agent — live CRM with approvals, India festival calendar, WhatsApp opt-in, Meta Lead Ads sync, credential-based integrations, and audit logs. Built for Indian teams."
-
 function jsonLd() {
-  const url = absoluteUrl("/ai-sales-agent")
+  const url = absoluteUrl(aiSalesPageSeo.path)
   return [
     {
       "@context": "https://schema.org",
@@ -24,7 +28,8 @@ function jsonLd() {
       applicationCategory: "BusinessApplication",
       operatingSystem: "Web",
       url,
-      description: DESCRIPTION,
+      description: aiSalesPageSeo.description,
+      keywords: aiSalesPageSeo.keywords.join(", "),
       provider: {
         "@type": "Organization",
         name: site.name,
@@ -33,20 +38,69 @@ function jsonLd() {
       offers: {
         "@type": "Offer",
         availability: "https://schema.org/InStock",
+        priceCurrency: "INR",
         url: absoluteUrl("/crm"),
       },
+      featureList: [
+        "WhatsApp follow-up automation",
+        "Email drip sequences",
+        "AI lead nurturing",
+        "Lead reactivation",
+        "Human approval before send",
+        "Meta Lead Ads sync",
+      ],
+      areaServed: "IN",
     },
+    serviceJsonLd({
+      name: "Zebriyo AI Sales Agent",
+      path: aiSalesPageSeo.path,
+      description: aiSalesPageSeo.description,
+      serviceType: "AI sales agent / sales follow-up automation",
+    }),
+    breadcrumbJsonLd([
+      { name: "Home", path: "/" },
+      { name: "AI Sales Agent", path: aiSalesPageSeo.path },
+    ]),
+    faqJsonLd(aiSalesFaqs),
   ]
 }
 
 export function AiSalesAgentPage() {
   return (
     <div className="bg-paper text-ink">
-      <Seo title={TITLE} description={DESCRIPTION} path="/ai-sales-agent" jsonLd={jsonLd()} />
+      <Seo
+        title={aiSalesPageSeo.title}
+        description={aiSalesPageSeo.description}
+        path={aiSalesPageSeo.path}
+        keywords={[...aiSalesPageSeo.keywords]}
+        jsonLd={jsonLd()}
+      />
 
       {/* Hero — full-viewport cinematic background (pulls under transparent header) */}
       <section className="relative -mt-16 overflow-hidden">
         <CinematicAgentHero />
+      </section>
+
+      <section className="border-b border-line bg-paper">
+        <div className="wrap py-12 sm:py-14">
+          <Reveal>
+            <SectionLabel>AI sales agent India</SectionLabel>
+            <h2 className="mt-3 max-w-[22ch] font-serif text-[clamp(1.85rem,4vw,2.75rem)] leading-[0.98] tracking-[-0.03em]">
+              {aiSalesPageSeo.h1}
+            </h2>
+            <p className="mt-4 max-w-3xl text-base leading-relaxed text-ink-soft sm:text-lg">
+              {aiSalesPageSeo.intro}
+            </p>
+            <ul className="mt-6 grid gap-2 text-sm text-muted sm:grid-cols-2">
+              <li>Automate follow-ups after no response — email + WhatsApp</li>
+              <li>Sales sequence builder & drip campaigns with approval</li>
+              <li>Lead reactivation / recycling for cold and old leads</li>
+              <li>HubSpot / Zoho / WATI-style desk — built for NGOs & Indian SMBs</li>
+              <li>Exhibition, demo & CSR outreach sequences</li>
+              <li>Track leads in one place — scale outreach without hiring</li>
+            </ul>
+          </Reveal>
+        </div>
       </section>
 
       {/* Integration flow — video-style player */}
@@ -253,6 +307,12 @@ export function AiSalesAgentPage() {
           </Reveal>
         </div>
       </section>
+
+      <FaqSeoSection
+        tone="foam"
+        title="AI sales agent FAQ — follow-ups, WhatsApp, templates & alternatives"
+        faqs={aiSalesFaqs}
+      />
 
       {/* Close */}
       <section className="bg-paper">

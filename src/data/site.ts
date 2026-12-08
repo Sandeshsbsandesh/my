@@ -114,10 +114,70 @@ export const legalLinks = [
 
 export const nav = [
   { label: "Websites", href: "/#make" },
+  { label: "Digital Marketing", href: "/digital-marketing" },
   { label: "AI Sales Agent", href: "/ai-sales-agent" },
+  { label: "Custom Software", href: "/custom-software" },
   { label: "Pricing", href: "/#pricing" },
   { label: "Contact", href: "/#contact" },
 ]
+
+export const digitalMarketing = {
+  eyebrow: "Digital Marketing",
+  headline: "Grow Your Brand. Build Your Presence. Reach More People.",
+  lede: "From creative content to influencer collaborations and paid promotions, we help your brand stay visible, connect with the right audience, and turn attention into growth.",
+  servicesLabel: "Our Digital Marketing Services",
+  services: [
+    {
+      title: "Influencer Marketing",
+      points: [
+        "Collaborations with influencers with a combined reach of 14 million.",
+        "Brand promotions through influencer partnerships.",
+        "Targeted audience reach and visibility.",
+      ],
+    },
+    {
+      title: "Monthly Content Creation",
+      points: [
+        "8 professionally curated videos every month.",
+        "4 AI-powered creative videos every month.",
+        "Engaging content tailored to your brand.",
+      ],
+    },
+    {
+      title: "Social Media Management",
+      points: [
+        "Complete social media account handling.",
+        "Content planning, editing and posting.",
+        "Festival wishes, creatives and special occasion posts.",
+        "Consistent brand presence across platforms.",
+      ],
+    },
+    {
+      title: "Paid Promotions & PR",
+      points: [
+        "Paid social media promotions.",
+        "Brand publicity and PR activities.",
+        "Targeted campaigns to increase visibility and engagement.",
+      ],
+    },
+    {
+      title: "Campaign Management",
+      points: [
+        "Creative promotional campaigns.",
+        "Seasonal and festival campaigns.",
+        "Brand awareness and audience engagement campaigns.",
+      ],
+    },
+    {
+      title: "Business & Invitation Designing",
+      points: [
+        "Premium visiting card design and printing.",
+        "Invitation card design and printing.",
+        "Custom business stationery and promotional creatives.",
+      ],
+    },
+  ],
+}
 
 export const footerNav = [
   { label: "Products", href: "/#products" },
@@ -127,13 +187,17 @@ export const footerNav = [
   { label: "Contact", href: "/#contact" },
   { label: "Workspace", href: "/workspace" },
   { label: "Best website maker", href: "/best-website-maker" },
+  { label: "Digital Marketing", href: "/digital-marketing" },
   { label: "AI Sales Agent", href: "/ai-sales-agent" },
+  { label: "Custom Software", href: "/custom-software" },
   { label: "FAQ", href: "/#faq" },
 ]
 
 export const footerServices = [
   { label: "Websites", href: "/#make" },
+  { label: "Digital Marketing", href: "/digital-marketing" },
   { label: "AI Sales Agent", href: "/ai-sales-agent" },
+  { label: "Custom Software", href: "/custom-software" },
   { label: "Affordable website maker", href: "/best-website-maker" },
   { label: "Business websites", href: "/work" },
   { label: "Instagram websites", href: "/work?preview=influencer" },
@@ -473,6 +537,67 @@ export const pricingNotes = [
   "Hosting is included only on plans that list it.",
 ]
 
+/** Digital Marketing — monthly retainers (ranges quoted per scope). */
+export const digitalMarketingPricing = {
+  id: "digital-marketing" as const,
+  label: "Digital Marketing",
+  headline: "Stay visible. Monthly marketing.",
+  lede: "Social, content, campaigns, and PR retainers — priced monthly so your brand keeps showing up.",
+  cta: "Talk about marketing",
+  ctaHref: "/#contact",
+  starting: true,
+  plans: [
+    {
+      id: "dm-starter",
+      name: "Starter",
+      amount: 15000,
+      priceLabel: "₹15,000–20,000",
+      popular: false,
+      includes: [
+        "Social Media Management — account handling, planning, editing & posting",
+        "Monthly Content Creation — 4 videos every month",
+        "Festival wishes, creatives and special occasion posts",
+        "Consistent brand presence across platforms",
+      ],
+    },
+    {
+      id: "dm-standard",
+      name: "Standard",
+      amount: 30000,
+      priceLabel: "₹30,000–40,000",
+      popular: true,
+      includes: [
+        "Everything in Starter",
+        "Monthly Content Creation — 8 curated videos every month",
+        "Campaign Management — one promotional campaign a month",
+        "Seasonal and festival campaign support",
+        "Engaging content tailored to your brand",
+      ],
+    },
+    {
+      id: "dm-plus",
+      name: "Plus",
+      amount: 55000,
+      priceLabel: "₹55,000+",
+      popular: false,
+      includes: [
+        "Everything in Standard",
+        "Monthly Content Creation — 4 AI-powered videos every month",
+        "Paid Promotions & PR — paid social, publicity and basic PR",
+        "Influencer Marketing — collaborations and brand promotions (14M combined reach network)",
+        "Campaign Management — brand awareness and audience engagement campaigns",
+        "Business & Invitation Designing — visiting cards, invites and stationery creatives",
+      ],
+    },
+  ],
+  notes: [
+    "All six services — Influencer Marketing, Monthly Content Creation, Social Media Management, Paid Promotions & PR, Campaign Management, and Business & Invitation Designing — are covered across Starter, Standard and Plus.",
+    "Digital marketing is billed monthly — separate from website builds and AI Sales Agent.",
+    "Ad spend, influencer fees, and print production are quoted on top of the retainer.",
+    "Exact price within each range depends on platforms, volume, and campaign scope.",
+  ],
+}
+
 /** AI Sales Agent — monthly product subscription, not a website package. */
 export const salesAgentPricing = {
   id: "ai-sales-agent" as const,
@@ -528,6 +653,91 @@ export const salesAgentPricing = {
     "Meta, WhatsApp, and Google need your own provider accounts and approvals.",
     "Message volume, ad spend, and third-party API fees are not included in the product price.",
     "Onboarding scope is confirmed in writing before the first invoice.",
+  ],
+}
+
+/** Combined website + sales agent + digital marketing bundles. */
+export const packagePricing = {
+  id: "package" as const,
+  label: "Package",
+  headline: "Website + marketing + sales.\nOne package.",
+  lede: "Launch a site, stay visible with Digital Marketing, and keep leads warm with AI Sales Agent — quoted together so you know the full stack cost.",
+  cta: "Talk about a package",
+  ctaHref: "/#contact",
+  starting: true,
+  plans: [
+    {
+      id: "pkg-launch",
+      name: "Launch",
+      amount: 29999,
+      /** Upscale ₹14,999 + DM Starter ₹15,000 + Agent Desk ₹4,999 */
+      separateAmount: 34998,
+      renewMonthly: 19999,
+      tag: "Site, starter marketing and Desk agent — first month bundled.",
+      parts: [
+        { label: "Website (one-time)", amount: 14999 },
+        { label: "Marketing, first month", amount: 15000 },
+        { label: "AI Sales Agent, first month", amount: 4999 },
+      ],
+      popular: false,
+      includes: [
+        "Upscale website build (4–6 pages)",
+        "Initial preview within 24 hours",
+        "Digital Marketing Starter for 1 month — social, 4 videos, festival posts",
+        "AI Sales Agent Desk for 1 month included",
+        "Lead capture form wired to the agent",
+      ],
+    },
+    {
+      id: "pkg-grow",
+      name: "Grow",
+      amount: 54999,
+      /** Premium ₹24,999 + DM Standard ₹30,000 + Agent Pipeline ₹9,999 */
+      separateAmount: 64998,
+      renewMonthly: 39999,
+      tag: "Full site, standard marketing and Pipeline agent — first month bundled.",
+      parts: [
+        { label: "Website (one-time)", amount: 24999 },
+        { label: "Marketing, first month", amount: 30000 },
+        { label: "AI Sales Agent, first month", amount: 9999 },
+      ],
+      popular: true,
+      includes: [
+        "Premium website build (7–10 pages)",
+        "Advanced SEO / AEO / GEO setup",
+        "Digital Marketing Standard for 1 month — 8 curated videos + one campaign",
+        "AI Sales Agent Pipeline for 1 month included",
+        "WhatsApp templates + website form capture",
+      ],
+    },
+    {
+      id: "pkg-scale",
+      name: "Scale",
+      amount: 89999,
+      /** Premium ₹24,999 + Growth Care ×3 ₹8,397 + DM Plus ₹55,000 + Agent Command ₹19,999 */
+      separateAmount: 108395,
+      renewMonthly: 74999,
+      tag: "Premium site, Plus marketing and Command agent — first month bundled.",
+      parts: [
+        { label: "Website + care (one-time)", amount: 33396 },
+        { label: "Marketing, first month", amount: 55000 },
+        { label: "AI Sales Agent, first month", amount: 19999 },
+      ],
+      popular: false,
+      includes: [
+        "Premium website + Growth Care for 3 months",
+        "Digital Marketing Plus for 1 month — AI videos, paid/PR, influencers & design",
+        "AI Sales Agent Command for 1 month included",
+        "Meta Lead Ads + multi-channel inbox setup",
+        "Priority onboarding for site, marketing and agent",
+      ],
+    },
+  ],
+  notes: [
+    "Package price is discounted vs buying the website, Digital Marketing month, and AI Sales Agent month separately — savings shown on each card.",
+    "Packages bundle a website build with the first month of Digital Marketing and AI Sales Agent — renewals are billed monthly after that.",
+    "Ad spend, influencer fees, print production, and Meta / WhatsApp / Google provider fees are not included.",
+    "Final package scope is confirmed in writing before payment.",
   ],
 }
 

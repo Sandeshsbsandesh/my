@@ -1,31 +1,60 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
 import {
+  BarChart3,
   Bell,
   Bookmark,
   Bot,
+  CalendarDays,
+  CheckSquare,
   ChevronDown,
+  ChevronRight,
   Clapperboard,
+  Gauge,
   Globe2,
   Home,
   LayoutGrid,
+  LogOut,
   Megaphone,
   Moon,
+  Palette,
   Plus,
   Plug,
+  Printer,
+  Rocket,
   Search,
+  Sparkles,
   Sun,
+  UserRound,
+  Users,
   type LucideIcon,
 } from "lucide-react"
 import { Logo } from "../Logo"
 import { site } from "../../data/site"
 import { cn } from "../../lib/cn"
 import { AppThemeProvider, useAppTheme } from "../../lib/app-theme"
+import { getStoredUser, signOut } from "../../lib/auth-client"
+import { creatorsModules, type CreatorsModuleId } from "../../data/creators"
+
+const creatorsFlyoutIcons: Record<CreatorsModuleId, LucideIcon> = {
+  overview: Clapperboard,
+  "brand-kit": Palette,
+  "influencer-hub": Users,
+  "content-studio": Sparkles,
+  publisher: CalendarDays,
+  "boost-pr": Rocket,
+  "campaign-planner": Megaphone,
+  "design-print": Printer,
+  analytics: BarChart3,
+  approvals: CheckSquare,
+  usage: Gauge,
+}
 import {
   createWorkspace,
   getActiveWorkspaceId,
   listWorkspaces,
   normalizeWebsiteUrl,
+  refreshWorkspaces,
   switchWorkspace,
   updateWorkspaceWebsite,
   type Workspace,
@@ -48,7 +77,8 @@ const productRail: ProductRailItem[] = [
 ]
 
 function productActiveId(pathname: string, fallback?: AppNavId): AppNavId {
-  if (pathname === "/crm") return "crm"
+  if (pathname === "/crm" || pathname.startsWith("/crm/")) return "crm"
+  if (pathname === "/creators" || pathname.startsWith("/creators/")) return "creators"
   if (pathname === "/workspace") return fallback === "websites" ? "websites" : fallback || "crm"
   return fallback || "crm"
 }
@@ -127,7 +157,15 @@ function AppShellFrame({
   const [websiteError, setWebsiteError] = useState("")
   const [marketingOpen, setMarketingOpen] = useState(false)
   const [creatorsOpen, setCreatorsOpen] = useState(false)
+  const [profileOpen, setProfileOpen] = useState(false)
+  const authUser = getStoredUser()
   const activeWorkspace = workspaces.find((w) => w.id === activeWorkspaceId) || workspaces[0]
+
+  const profileInitials = (() => {
+    const source = (authUser?.name || authUser?.email || "?").trim()
+    const parts = source.split(/[\s@._-]+/).filter(Boolean)
+    return ((parts[0]?.[0] || "?") + (parts[1]?.[0] || "")).toUpperCase()
+  })()
 
   function openWebsiteModal() {
     setWebsiteUrl(activeWorkspace?.websiteUrl || "")
@@ -160,8 +198,22 @@ function AppShellFrame({
   }
 
   useEffect(() => {
-    setWorkspaces(listWorkspaces())
-    setActiveId(getActiveWorkspaceId())
+    let cancelled = false
+    void refreshWorkspaces()
+      .then((list) => {
+        if (cancelled) return
+        setWorkspaces(list)
+        setActiveId(getActiveWorkspaceId())
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setWorkspaces(listWorkspaces())
+          setActiveId(getActiveWorkspaceId())
+        }
+      })
+    return () => {
+      cancelled = true
+    }
   }, [pathname])
 
   function openCreate() {
@@ -181,18 +233,92 @@ function AppShellFrame({
   async function onCreateWorkspace(event: FormEvent) {
     event.preventDefault()
     try {
-      const workspace = createWorkspace(newName)
+      const workspace = await createWorkspace(newName)
       setWorkspaces(listWorkspaces())
       setActiveId(workspace.id)
       setCreateOpen(false)
       setNewName("")
-      // Provision empty tenant in CRM DB so the new workspace has no GoodKarma data
-      const params = new URLSearchParams({ org: workspace.slug, orgName: workspace.name })
-      void fetch(`/api/crm/overview?${params.toString()}`).catch(() => {})
       navigate("/workspace")
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : "Could not create workspace")
     }
+  }
+
+  async function onSignOut() {
+    setProfileOpen(false)
+    await signOut()
+    navigate("/login")
+  }
+
+  function ProfileMenu({
+    placement = "dropdown",
+    align = "left",
+  }: {
+    placement?: "dropdown" | "rail"
+    align?: "left" | "right"
+  }) {
+    if (!authUser) return null
+    return (
+      <div className="relative z-50">
+        <button
+          type="button"
+          onClick={() => {
+            setPickerOpen(false)
+            setProfileOpen((open) => !open)
+          }}
+          className="grid size-10 place-items-center rounded-2xl bg-[var(--app-soft-2)] text-[11px] font-semibold text-[var(--app-ink)] ring-1 ring-[color:var(--app-border)] hover:bg-[var(--app-hover)]"
+          aria-label="Account menu"
+          aria-expanded={profileOpen}
+          aria-haspopup="menu"
+          title={authUser.email}
+        >
+          {profileInitials || <UserRound className="size-4" />}
+        </button>
+        {profileOpen ? (
+          <>
+            <button
+              type="button"
+              className="fixed inset-0 z-40 cursor-default"
+              aria-label="Close account menu"
+              onClick={() => setProfileOpen(false)}
+            />
+            <div
+              className={cn(
+                "z-50 w-56 overflow-hidden rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-card)] p-1.5 shadow-xl",
+                placement === "rail"
+                  ? "absolute bottom-0 left-[calc(100%+0.55rem)]"
+                  : cn(
+                      "absolute top-[calc(100%+0.4rem)]",
+                      align === "right" ? "right-0" : "left-0",
+                    ),
+              )}
+              role="menu"
+            >
+              <div className="rounded-xl px-2.5 py-2">
+                <p className="truncate text-[13px] font-semibold text-[var(--app-ink)]">
+                  {authUser.name || authUser.email}
+                </p>
+                <p className="truncate text-[11px] text-[color:var(--app-muted)]">{authUser.email}</p>
+                {authUser.isAdmin ? (
+                  <span className="mt-1.5 inline-flex rounded-full bg-[#f04420] px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.12em] text-white">
+                    Admin
+                  </span>
+                ) : null}
+              </div>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => void onSignOut()}
+                className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-[12px] font-medium text-[var(--app-ink)] hover:bg-[var(--app-hover)]"
+              >
+                <LogOut className="size-3.5 text-[color:var(--app-muted)]" />
+                Log out
+              </button>
+            </div>
+          </>
+        ) : null}
+      </div>
+    )
   }
 
   const sections = sideSections || [
@@ -224,128 +350,273 @@ function AppShellFrame({
   return (
     <div className="app-shell min-h-svh" data-theme={theme}>
       <div className="mx-auto flex min-h-svh max-w-[1600px] gap-3 p-3 lg:gap-4 lg:p-4">
-        <aside className="sticky top-3 hidden h-[calc(100svh-1.5rem)] w-[4.5rem] shrink-0 flex-col overflow-hidden rounded-[1.4rem] bg-[var(--app-panel)] px-2 py-4 sm:flex lg:top-4 lg:h-[calc(100svh-2rem)]">
+        <aside
+          className={cn(
+            "sticky top-3 z-40 hidden h-[calc(100svh-1.5rem)] w-[4.5rem] shrink-0 flex-col rounded-[1.4rem] bg-[var(--app-panel)] px-2 py-4 sm:flex lg:top-4 lg:h-[calc(100svh-2rem)]",
+            profileOpen || marketingOpen || creatorsOpen ? "overflow-visible" : "overflow-hidden",
+          )}
+        >
+          {(marketingOpen || creatorsOpen) && !profileOpen ? (
+            <button
+              type="button"
+              className="fixed inset-0 z-40 cursor-default bg-[color:var(--app-ink)]/20 backdrop-blur-[3px] transition-opacity"
+              aria-label="Close submenu"
+              onClick={() => {
+                setMarketingOpen(false)
+                setCreatorsOpen(false)
+              }}
+            />
+          ) : null}
           <Link
             to="/workspace"
-            className="mx-auto block size-10 shrink-0 overflow-hidden rounded-2xl ring-1 ring-[color:var(--app-border)]"
+            className="relative z-50 mx-auto block size-10 shrink-0 overflow-hidden rounded-2xl ring-1 ring-[color:var(--app-border)]"
             aria-label={`${site.name} Workspace`}
           >
             <Logo size="mark" />
           </Link>
           <nav
-            className="app-sidebar-scroll relative mt-6 flex min-h-0 flex-1 flex-col items-center gap-1.5 overflow-y-auto overscroll-contain"
+            className="app-sidebar-scroll relative z-50 mt-6 flex min-h-0 flex-1 flex-col items-center gap-1.5 overflow-y-auto overscroll-contain"
             aria-label="Products"
           >
             {productRail.map((item) => {
               const Icon = item.icon
+              const hasSubmenu = item.id === "marketing" || item.id === "creators"
+              const submenuOpen =
+                (item.id === "marketing" && marketingOpen) || (item.id === "creators" && creatorsOpen)
               const on =
                 (item.id === "websites" && websiteOpen) ||
-                (item.id === "marketing" && marketingOpen) ||
-                (item.id === "creators" && creatorsOpen) ||
+                submenuOpen ||
                 (item.id === currentProduct && !websiteOpen && !marketingOpen && !creatorsOpen)
               const className = cn(
-                "grid size-11 place-items-center rounded-2xl transition-colors",
+                "relative grid size-11 place-items-center rounded-2xl transition-colors",
                 on
                   ? "bg-[var(--app-active-bg)] text-[var(--app-active-fg)]"
                   : "text-[color:var(--app-muted)] hover:bg-[var(--app-hover)] hover:text-[var(--app-ink)]",
               )
 
+              const railLabel = (
+                <span className="mt-0.5 max-w-[3.6rem] text-center text-[9px] font-medium leading-tight text-[color:var(--app-faint)]">
+                  {item.label}
+                </span>
+              )
+
               if (item.id === "websites") {
                 return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    title={item.label}
-                    onClick={() => {
-                      setMarketingOpen(false)
-                      setCreatorsOpen(false)
-                      openWebsiteModal()
-                    }}
-                    className={className}
-                  >
-                    <Icon className="size-[1.15rem]" />
-                  </button>
-                )
-              }
-
-              if (item.id === "crm") {
-                return (
-                  <Link
-                    key={item.id}
-                    to="/crm"
-                    title={item.label}
-                    onClick={() => {
-                      setMarketingOpen(false)
-                      setCreatorsOpen(false)
-                    }}
-                    className={className}
-                  >
-                    <Icon className="size-[1.15rem]" />
-                  </Link>
-                )
-              }
-
-              if (item.id === "marketing") {
-                return (
-                  <div key={item.id} className="relative flex flex-col items-center gap-1">
+                  <div key={item.id} className="flex flex-col items-center">
                     <button
                       type="button"
                       title={item.label}
-                      aria-expanded={marketingOpen}
                       onClick={() => {
+                        setMarketingOpen(false)
                         setCreatorsOpen(false)
-                        setMarketingOpen((v) => !v)
+                        openWebsiteModal()
                       }}
                       className={className}
                     >
                       <Icon className="size-[1.15rem]" />
                     </button>
-                    {marketingOpen ? (
-                      <>
-                        <button
-                          type="button"
-                          title="Connected Integration"
-                          onClick={() => {
-                            setMarketingOpen(false)
-                            navigate("/crm?nav=settings")
-                          }}
-                          className="grid size-9 place-items-center rounded-xl bg-[var(--app-soft-2)] text-[color:var(--app-muted)] ring-1 ring-[color:var(--app-border)] hover:bg-[var(--app-hover)] hover:text-[var(--app-ink)]"
-                        >
-                          <Plug className="size-3.5" />
-                        </button>
-                        <div className="pointer-events-none absolute left-[calc(100%+0.55rem)] top-0 z-30 whitespace-nowrap rounded-lg border border-[color:var(--app-border)] bg-[var(--app-card)] px-2 py-1 text-[11px] font-medium text-[var(--app-ink)] shadow-sm">
-                          Connected Integration
-                        </div>
-                      </>
-                    ) : null}
+                    {railLabel}
+                  </div>
+                )
+              }
+
+              if (item.id === "crm") {
+                return (
+                  <div key={item.id} className="flex flex-col items-center">
+                    <Link
+                      to="/crm"
+                      title={item.label}
+                      onClick={() => {
+                        setMarketingOpen(false)
+                        setCreatorsOpen(false)
+                      }}
+                      className={className}
+                    >
+                      <Icon className="size-[1.15rem]" />
+                    </Link>
+                    {railLabel}
                   </div>
                 )
               }
 
               return (
-                <div key={item.id} className="relative">
+                <div key={item.id} className="relative flex flex-col items-center">
                   <button
                     type="button"
                     title={item.label}
+                    aria-expanded={submenuOpen}
                     onClick={() => {
-                      setMarketingOpen(false)
-                      setCreatorsOpen((v) => !v)
+                      if (item.id === "marketing") {
+                        setCreatorsOpen(false)
+                        setMarketingOpen((v) => !v)
+                      } else {
+                        setMarketingOpen(false)
+                        setCreatorsOpen((v) => !v)
+                      }
                     }}
                     className={className}
                   >
                     <Icon className="size-[1.15rem]" />
+                    {hasSubmenu ? (
+                      <span
+                        className={cn(
+                          "absolute -right-1 top-1/2 size-0 -translate-y-1/2 border-y-[5px] border-y-transparent border-l-[6px] border-l-[color:var(--app-faint)] transition-opacity",
+                          submenuOpen ? "opacity-100 border-l-[var(--app-ink)]" : "opacity-40",
+                        )}
+                        aria-hidden="true"
+                      />
+                    ) : null}
                   </button>
-                  {creatorsOpen ? (
-                    <div className="absolute left-[calc(100%+0.55rem)] top-0 z-30 w-44 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-card)] px-3 py-2 text-left shadow-lg">
-                      <p className="text-[12px] font-semibold text-[var(--app-ink)]">Creators space</p>
-                      <p className="mt-0.5 text-[11px] text-[color:var(--app-muted)]">Coming soon</p>
-                    </div>
-                  ) : null}
+                  {railLabel}
                 </div>
               )
             })}
           </nav>
-          <div className="mt-auto flex shrink-0 flex-col items-center gap-3 pt-3">
+
+          {marketingOpen || creatorsOpen ? (
+            <div className="absolute left-[calc(100%+0.45rem)] top-[7.25rem] z-50 w-[14.5rem] overflow-hidden rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-card)] shadow-[0_12px_28px_rgba(28,31,42,0.12)]">
+              {marketingOpen ? (
+                <>
+                  <div className="flex items-center justify-between gap-2 border-b border-[color:var(--app-border)] px-3 py-2">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--app-faint)]">
+                      Marketing
+                    </p>
+                    <span className="text-[10px] text-[color:var(--app-faint)]">2</span>
+                  </div>
+                  <div className="space-y-0.5 p-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMarketingOpen(false)
+                        navigate("/digital-marketing")
+                      }}
+                      className="flex h-8 w-full items-center justify-between rounded-lg border border-[#f04420] px-2.5 text-left text-[12px] font-semibold text-[#f04420] hover:bg-[#f04420]/08"
+                    >
+                      All Marketing
+                      <ChevronRight className="size-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMarketingOpen(false)
+                        navigate("/crm?nav=settings")
+                      }}
+                      className="flex h-9 w-full items-center gap-2 rounded-lg px-1.5 text-left hover:bg-[var(--app-hover)]"
+                    >
+                      <span className="grid size-7 place-items-center rounded-full bg-[#f04420]/12 text-[#f04420]">
+                        <Plug className="size-3.5" />
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-[var(--app-ink)]">
+                        Integrations
+                      </span>
+                      <ChevronRight className="size-3.5 shrink-0 text-[color:var(--app-faint)]" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMarketingOpen(false)
+                        navigate("/crm?nav=settings")
+                      }}
+                      className="flex h-9 w-full items-center gap-2 rounded-lg px-1.5 text-left hover:bg-[var(--app-hover)]"
+                    >
+                      <span className="grid size-7 place-items-center rounded-full bg-[#f04420]/12 text-[#f04420]">
+                        <Megaphone className="size-3.5" />
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-[var(--app-ink)]">
+                        Channels
+                      </span>
+                      <span className="grid size-4 place-items-center rounded-full bg-[var(--app-soft-2)] text-[9px] font-semibold text-[color:var(--app-muted)]">
+                        3
+                      </span>
+                      <ChevronRight className="size-3.5 shrink-0 text-[color:var(--app-faint)]" />
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between gap-2 border-b border-[color:var(--app-border)] px-3 py-2">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--app-faint)]">
+                      Creators
+                    </p>
+                    <span className="text-[10px] text-[color:var(--app-faint)]">
+                      {creatorsModules.filter((m) => m.group === "modules").length}
+                    </span>
+                  </div>
+                  <div className="max-h-[min(22rem,70vh)] space-y-0.5 overflow-y-auto p-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCreatorsOpen(false)
+                        navigate("/creators")
+                      }}
+                      className="flex h-8 w-full items-center justify-between rounded-lg border border-[#f04420] px-2.5 text-left text-[12px] font-semibold text-[#f04420] hover:bg-[#f04420]/08"
+                    >
+                      All modules
+                      <ChevronRight className="size-3.5" />
+                    </button>
+                    {creatorsModules
+                      .filter((m) => m.group === "modules")
+                      .map((m) => {
+                        const Icon = creatorsFlyoutIcons[m.id] || Clapperboard
+                        return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => {
+                            setCreatorsOpen(false)
+                            navigate(m.path)
+                          }}
+                          className="flex h-9 w-full items-center gap-2 rounded-lg px-1.5 text-left hover:bg-[var(--app-hover)]"
+                        >
+                          <span className="grid size-7 place-items-center rounded-full bg-[#f04420]/12 text-[#f04420]">
+                            <Icon className="size-3.5" />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[12px] font-medium text-[var(--app-ink)]">
+                              {m.title}
+                            </span>
+                            <span className="block truncate text-[10px] text-[color:var(--app-muted)]">
+                              {m.service}
+                            </span>
+                          </span>
+                          <ChevronRight className="size-3.5 shrink-0 text-[color:var(--app-faint)]" />
+                        </button>
+                        )
+                      })}
+                    <div className="my-1 border-t border-[color:var(--app-border)] pt-1">
+                      <p className="px-1.5 pb-1 text-[9px] font-semibold uppercase tracking-[0.14em] text-[color:var(--app-faint)]">
+                        Shared
+                      </p>
+                      {creatorsModules
+                        .filter((m) => m.group === "shared")
+                        .map((m) => (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => {
+                              setCreatorsOpen(false)
+                              navigate(m.path)
+                            }}
+                            className="flex h-8 w-full items-center justify-between rounded-lg px-1.5 text-left hover:bg-[var(--app-hover)]"
+                          >
+                            <span className="truncate text-[12px] font-medium text-[var(--app-ink)]">{m.title}</span>
+                            <ChevronRight className="size-3.5 shrink-0 text-[color:var(--app-faint)]" />
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          ) : null}
+
+          <div
+            className={cn(
+              "relative z-50 mt-auto flex shrink-0 flex-col items-center gap-3 pt-3",
+              profileOpen ? "overflow-visible" : "overflow-hidden",
+            )}
+          >
+            <ProfileMenu placement="rail" />
             <button
               type="button"
               onClick={toggleTheme}
@@ -601,14 +872,19 @@ function AppShellFrame({
               <div className={cn("flex items-center gap-2 lg:hidden", compact ? "mb-1.5" : "mb-2")}>
                 <LayoutGrid className="size-4 text-[#f04420]" />
                 <span className="text-xs text-[color:var(--app-muted)]">{site.name} Workspace</span>
-                <button
-                  type="button"
-                  onClick={toggleTheme}
-                  className="ml-auto grid size-8 place-items-center rounded-xl text-[color:var(--app-muted)] hover:bg-[var(--app-hover)]"
-                  aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-                >
-                  {theme === "dark" ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />}
-                </button>
+                <div className="ml-auto flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={toggleTheme}
+                    className="grid size-8 place-items-center rounded-xl text-[color:var(--app-muted)] hover:bg-[var(--app-hover)]"
+                    aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+                  >
+                    {theme === "dark" ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />}
+                  </button>
+                  <div className="sm:hidden">
+                    <ProfileMenu align="right" />
+                  </div>
+                </div>
               </div>
               <h1
                 className={cn(

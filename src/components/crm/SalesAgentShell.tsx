@@ -9,6 +9,7 @@ import {
   Inbox,
   LayoutDashboard,
   Settings,
+  UserCog,
   Users,
   Workflow,
 } from "lucide-react"
@@ -24,6 +25,7 @@ export type SalesNav =
   | "analytics"
   | "calendar"
   | "approvals"
+  | "users"
   | "settings"
 
 /** Product spine first, then supporting desk tools. */
@@ -42,6 +44,7 @@ const nav: Array<{
   { id: "today", label: "Today", icon: LayoutDashboard, tone: "mint", group: "desk" },
   { id: "approvals", label: "Approvals", icon: CheckSquare, tone: "peach", group: "desk" },
   { id: "calendar", label: "Calendar", icon: CalendarDays, tone: "peach", group: "desk" },
+  { id: "users", label: "Users", icon: UserCog, tone: "lilac", group: "desk" },
   { id: "settings", label: "Settings", icon: Settings, tone: "cream", group: "desk" },
 ]
 
@@ -107,7 +110,12 @@ export function SalesAgentShell({
             id: item.id,
             title: item.label,
             icon: item.icon,
-            meta: badges[item.id] ? `${badges[item.id]}` : undefined,
+            meta:
+              item.id === "users"
+                ? "Team access"
+                : badges[item.id]
+                  ? `${badges[item.id]}`
+                  : undefined,
             onClick: () => onNavigate(item.id),
             active: active === item.id,
             tone: item.tone,

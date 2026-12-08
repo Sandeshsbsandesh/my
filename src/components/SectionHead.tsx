@@ -10,6 +10,8 @@ export function SectionHead({
   aside,
   tone = "ink",
   className,
+  titleClassName,
+  wide = false,
 }: {
   kicker: string
   title: ReactNode
@@ -17,11 +19,13 @@ export function SectionHead({
   aside?: ReactNode
   tone?: "ink" | "paper"
   className?: string
+  titleClassName?: string
+  wide?: boolean
 }) {
   const paper = tone === "paper"
   return (
     <div className={cn("flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between lg:gap-10", className)}>
-      <Reveal className="max-w-2xl">
+      <Reveal className={wide ? "max-w-none" : "max-w-2xl"}>
         <p
           className={cn(
             "flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em]",
@@ -35,6 +39,7 @@ export function SectionHead({
           className={cn(
             "mt-3 font-serif text-[clamp(2rem,4.4vw,3.25rem)] leading-[1] tracking-[-0.03em]",
             paper ? "text-paper" : "text-ink",
+            titleClassName,
           )}
         >
           {title}

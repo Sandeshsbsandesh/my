@@ -58,7 +58,7 @@ const SCENES: Array<{
     id: "preview",
     label: "Products",
     theme: "hero-scene-cream",
-    hold: 7200,
+    hold: 4200,
     from: "right",
     enter: 1100,
     title: "Digital products that move you forward.",

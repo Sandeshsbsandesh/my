@@ -24,9 +24,11 @@ export function HowItWorks() {
 
   return (
     <section id="process" className="scroll-mt-20 bg-paper-2">
-      <div className="wrap py-16 sm:py-20">
+      <div className="wrap py-12 sm:py-16">
         <SectionHead
+          wide
           kicker="How it works"
+          titleClassName="whitespace-nowrap text-[clamp(1.45rem,3.5vw,3.25rem)]"
           title={
             <>
               Four steps. <span className="italic">No standing meetings.</span>
@@ -35,11 +37,14 @@ export function HowItWorks() {
           lede="Everything happens by form, link and message. We only call if you ask us to."
         />
 
-        <ol ref={ref} className="relative mt-12 grid gap-4 md:grid-cols-4 md:gap-5">
-          <span aria-hidden className="absolute left-0 right-0 top-5 hidden h-px bg-line md:block" />
+        <ol
+          ref={ref}
+          className="relative mt-8 grid grid-cols-4 gap-2 sm:mt-10 sm:gap-4"
+        >
+          <span aria-hidden className="absolute left-0 right-0 top-4 hidden h-px bg-line sm:block sm:top-5" />
           <motion.span
             aria-hidden
-            className="absolute left-0 right-0 top-5 hidden h-px origin-left bg-accent md:block"
+            className="absolute left-0 right-0 top-4 hidden h-px origin-left bg-accent sm:block sm:top-5"
             style={{ scaleX: reduce ? 1 : progress }}
           />
           {processSteps.map((step, index) => {
@@ -47,26 +52,33 @@ export function HowItWorks() {
             return (
               <motion.li
                 key={step.index}
-                className="relative"
-                initial={reduce ? false : { opacity: 0, y: 24 }}
+                className="relative min-w-0"
+                initial={reduce ? false : { opacity: 0, y: 20 }}
                 whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.4 }}
-                transition={{ duration: 0.6, delay: index * 0.1, ease: EASE }}
+                viewport={{ once: true, amount: 0.35 }}
+                transition={{ duration: 0.55, delay: index * 0.08, ease: EASE }}
               >
-                <span className="relative z-10 grid size-10 place-items-center rounded-full border border-accent bg-paper-2 font-serif text-sm italic text-accent">
+                <span className="relative z-10 grid size-8 place-items-center rounded-full border border-accent bg-paper-2 font-serif text-[11px] italic text-accent sm:size-10 sm:text-sm">
                   {step.index}
                 </span>
-                <div className="mt-5 h-[calc(100%-3.75rem)] rounded-2xl border border-line bg-paper p-5">
-                  <Icon className="size-5 text-ink" strokeWidth={1.6} aria-hidden />
-                  <h3 className="mt-4 font-serif text-xl leading-tight tracking-[-0.01em]">{step.title}</h3>
-                  <p className="mt-2 text-sm leading-relaxed text-ink-soft">{step.text}</p>
+                <div className="mt-3 h-[calc(100%-2.75rem)] border border-line bg-paper p-3 sm:mt-4 sm:rounded-2xl sm:p-4">
+                  <Icon className="size-4 text-ink sm:size-5" strokeWidth={1.6} aria-hidden />
+                  <h3 className="mt-2.5 font-serif text-[0.95rem] leading-tight tracking-[-0.01em] sm:mt-3 sm:text-lg">
+                    {step.title}
+                  </h3>
+                  <p className="mt-1.5 hidden text-[12px] leading-relaxed text-ink-soft sm:mt-2 sm:block sm:text-sm">
+                    {step.text}
+                  </p>
+                  <p className="mt-1.5 line-clamp-3 text-[11px] leading-snug text-ink-soft sm:hidden">
+                    {step.text}
+                  </p>
                 </div>
               </motion.li>
             )
           })}
         </ol>
 
-        <div id="integrations" className="mt-10 flex flex-col gap-4 border-t border-line pt-6 md:flex-row md:items-center md:justify-between">
+        <div id="integrations" className="mt-8 flex flex-col gap-3 border-t border-line pt-5 sm:mt-10 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:pt-6">
           <p className="text-sm text-ink-soft">Connected to the tools you already use</p>
           <ul className="flex flex-wrap gap-2">
             {integrations.map((item) => {

@@ -1426,7 +1426,10 @@ export function CinematicAgentHero() {
         onPointerMove={onPointerMove}
         onPointerLeave={onPointerLeave}
       >
-        <h1 className="sr-only">A sales guy who works 24/7 — and never sleeps.</h1>
+        <h1 className="sr-only">
+          AI Sales Agent India — WhatsApp follow-up automation, email sequences, and lead nurturing that never
+          sleeps.
+        </h1>
 
         {/* Full-bleed video stage */}
         <div ref={sizeRef} className="absolute inset-0">

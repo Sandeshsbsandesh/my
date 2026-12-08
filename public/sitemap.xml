@@ -31,6 +31,21 @@
     <priority>0.95</priority>
   </url>
   <url>
+    <loc>https://zebriyo.com/ai-sales-agent</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.98</priority>
+  </url>
+  <url>
+    <loc>https://zebriyo.com/digital-marketing</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.97</priority>
+  </url>
+  <url>
+    <loc>https://zebriyo.com/custom-software</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.96</priority>
+  </url>
+  <url>
     <loc>https://zebriyo.com/privacy</loc>
     <changefreq>yearly</changefreq>
     <priority>0.5</priority>

@@ -11,6 +11,7 @@ import {
   Search,
   SkipForward,
   Sparkles,
+  Trash2,
   Upload,
 } from "lucide-react"
 import { AppLoader } from "../components/app/AppLoader"
@@ -22,6 +23,15 @@ import { SalesAgentShell, type SalesNav } from "../components/crm/SalesAgentShel
 import { Seo } from "../components/Seo"
 import { cn } from "../lib/cn"
 import { blankGraph, normalizeGraph, type SequenceGraph } from "../lib/sequence-graph"
+import {
+  getStoredUser,
+  inviteUser,
+  listOrgMembers,
+  removeOrgMember,
+  resendInvite,
+  updateOrgMember,
+  type OrgMember,
+} from "../lib/auth-client"
 import { getActiveWorkspace, WORKSPACE_CHANGE_EVENT } from "../lib/workspaces"
 
 const SALES_NAV: SalesNav[] = [
@@ -33,6 +43,7 @@ const SALES_NAV: SalesNav[] = [
   "today",
   "approvals",
   "calendar",
+  "users",
   "settings",
 ]
 
@@ -92,6 +103,12 @@ type Lead = {
   organisation_name: string
   category: string | null
   source: string | null
+  source_channel?: string | null
+  source_detail?: string | null
+  notes?: string | null
+  assigned_user_id?: string | null
+  assigned_name?: string | null
+  assigned_email?: string | null
   stage: string
   contact_name: string | null
   contact_email: string | null
@@ -102,6 +119,19 @@ type Lead = {
     prompt_key: string | null
   } | null
 }
+
+const LEAD_SOURCES = [
+  { value: "manual", label: "Manual / referral" },
+  { value: "website_form", label: "Website form" },
+  { value: "whatsapp", label: "WhatsApp" },
+  { value: "instagram", label: "Instagram" },
+  { value: "meta_ads", label: "Meta ads" },
+  { value: "indiamart", label: "IndiaMART" },
+  { value: "justdial", label: "Justdial" },
+  { value: "call", label: "Phone call" },
+  { value: "event", label: "Event / meetup" },
+  { value: "other", label: "Other" },
+] as const
 
 type Job = {
   id: string
@@ -223,6 +253,9 @@ const emptyForm = {
   category: "NGO",
   source: "manual",
   sourceChannel: "manual",
+  sourceDetail: "",
+  assignedUserId: "",
+  notes: "",
   utmSource: "",
   utmCampaign: "",
   optedInWhatsapp: false,
@@ -250,10 +283,21 @@ function orgPath(path: string, extraParams: Record<string, string> = {}) {
 }
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const { authHeaders, clearSession } = await import("../lib/auth-client")
   const response = await fetch(apiUrl(path), {
     ...init,
-    headers: { "content-type": "application/json", ...(init?.headers || {}) },
+    headers: {
+      "content-type": "application/json",
+      ...(await authHeaders()),
+      ...(init?.headers || {}),
+    },
   })
+  if (response.status === 401) {
+    clearSession()
+    const next = `${window.location.pathname}${window.location.search}`
+    window.location.assign(`/login?next=${encodeURIComponent(next)}`)
+    throw new Error("Unauthorized")
+  }
   const payload = (await response.json().catch(() => null)) as T & { ok?: boolean; error?: string }
   if (!response.ok || (payload && "ok" in payload && payload.ok === false)) {
     throw new Error((payload as { error?: string })?.error || `Request failed (${response.status})`)
@@ -443,6 +487,21 @@ export function CrmPage() {
   const [connectSchema, setConnectSchema] = useState<ConnectSchema | null>(null)
   const [connectValues, setConnectValues] = useState<Record<string, string>>({})
   const [connectError, setConnectError] = useState("")
+  const [members, setMembers] = useState<OrgMember[]>([])
+  const [membersLoading, setMembersLoading] = useState(false)
+  const [inviteEmail, setInviteEmail] = useState("")
+  const [inviteName, setInviteName] = useState("")
+  const [inviteBusy, setInviteBusy] = useState(false)
+  const [inviteResult, setInviteResult] = useState<{
+    password: string
+    loginUrl: string
+    mailed: boolean
+  } | null>(null)
+  const [memberBusyId, setMemberBusyId] = useState<string | null>(null)
+  const [editingMemberId, setEditingMemberId] = useState<string | null>(null)
+  const [editName, setEditName] = useState("")
+  const [editRole, setEditRole] = useState("member")
+  const authUser = getStoredUser()
 
   const refresh = useCallback(async () => {
     setLoading(true)
@@ -715,6 +774,129 @@ export function CrmPage() {
     void refreshChannels()
   }, [nav, refreshIntegrations, refreshChannels])
 
+  const refreshMembers = useCallback(async () => {
+    setMembersLoading(true)
+    setError("")
+    try {
+      const ws = getActiveWorkspace()
+      const data = await listOrgMembers(ws.slug)
+      setMembers(data.members)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load users")
+      setMembers([])
+    } finally {
+      setMembersLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (nav !== "users" && nav !== "leads") return
+    void refreshMembers()
+  }, [nav, refreshMembers])
+
+  async function onInviteMember(event: FormEvent) {
+    event.preventDefault()
+    setInviteBusy(true)
+    setError("")
+    setInviteResult(null)
+    setNotice("")
+    try {
+      const ws = getActiveWorkspace()
+      const payload = await inviteUser({
+        email: inviteEmail,
+        name: inviteName,
+        workspaceSlug: ws.slug,
+        role: "member",
+      })
+      setInviteResult({
+        password: payload.credentials.password,
+        loginUrl: payload.credentials.loginUrl,
+        mailed: payload.mailed,
+      })
+      setInviteEmail("")
+      setInviteName("")
+      setNotice(payload.message || "Invite sent")
+      await refreshMembers()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Invite failed")
+    } finally {
+      setInviteBusy(false)
+    }
+  }
+
+  function startEditMember(member: OrgMember) {
+    setEditingMemberId(member.id)
+    setEditName(member.name || "")
+    setEditRole(member.role || "member")
+    setError("")
+  }
+
+  async function onSaveMember(memberId: string) {
+    setMemberBusyId(memberId)
+    setError("")
+    setNotice("")
+    try {
+      const ws = getActiveWorkspace()
+      await updateOrgMember({
+        userId: memberId,
+        workspaceSlug: ws.slug,
+        name: editName,
+        role: editRole,
+      })
+      setEditingMemberId(null)
+      setNotice("Member updated")
+      await refreshMembers()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Update failed")
+    } finally {
+      setMemberBusyId(null)
+    }
+  }
+
+  async function onResendMember(member: OrgMember) {
+    setMemberBusyId(member.id)
+    setError("")
+    setInviteResult(null)
+    setNotice("")
+    try {
+      const ws = getActiveWorkspace()
+      const payload = await resendInvite({
+        email: member.email,
+        name: member.name,
+        workspaceSlug: ws.slug,
+        role: member.role || "member",
+      })
+      setInviteResult({
+        password: payload.credentials.password,
+        loginUrl: payload.credentials.loginUrl,
+        mailed: payload.mailed,
+      })
+      setNotice(payload.message || "Invite resent")
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Resend failed")
+    } finally {
+      setMemberBusyId(null)
+    }
+  }
+
+  async function onDeleteMember(member: OrgMember) {
+    if (!window.confirm(`Remove ${member.name || member.email} from this workspace?`)) return
+    setMemberBusyId(member.id)
+    setError("")
+    setNotice("")
+    try {
+      const ws = getActiveWorkspace()
+      await removeOrgMember({ userId: member.id, workspaceSlug: ws.slug })
+      if (editingMemberId === member.id) setEditingMemberId(null)
+      setNotice("Member removed")
+      await refreshMembers()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Remove failed")
+    } finally {
+      setMemberBusyId(null)
+    }
+  }
+
   async function openConnectModal(provider: string) {
     setIntegrationBusy(provider)
     setConnectError("")
@@ -850,6 +1032,9 @@ export function CrmPage() {
             ...form,
             sequenceId: form.sequenceId || overview?.sequence.id,
             sourceChannel: form.sourceChannel || form.source,
+            sourceDetail: form.sourceDetail || undefined,
+            assignedUserId: form.assignedUserId || undefined,
+            notes: form.notes || undefined,
             optedInWhatsapp: form.optedInWhatsapp,
             utmSource: form.utmSource || undefined,
             utmCampaign: form.utmCampaign || undefined,
@@ -1232,7 +1417,9 @@ export function CrmPage() {
           <div className="grid gap-4 xl:grid-cols-[0.95fr_1.05fr]">
             <CrmPanel tint="dark" className="p-4">
               <h2 className="text-base font-semibold">New lead</h2>
-              <p className="mt-1 text-sm text-[color:var(--app-muted)]">Organisation, contact and email are enough to start.</p>
+              <p className="mt-1 text-sm text-[color:var(--app-muted)]">
+                Capture where they came from, who owns follow-up, and any notes.
+              </p>
               <form onSubmit={onCreateLead} className="mt-4 space-y-3">
                 {(
                   [
@@ -1270,7 +1457,7 @@ export function CrmPage() {
                 </label>
                 <div className="grid gap-2 sm:grid-cols-2">
                   <label className="block text-[12px] text-[color:var(--app-muted)]">
-                    Source channel
+                    Lead from
                     <select
                       value={form.sourceChannel}
                       onChange={(e) =>
@@ -1278,21 +1465,50 @@ export function CrmPage() {
                       }
                       className={fieldClass}
                     >
-                      {[
-                        "manual",
-                        "website_form",
-                        "whatsapp",
-                        "instagram",
-                        "meta_ads",
-                        "indiamart",
-                        "justdial",
-                      ].map((s) => (
-                        <option key={s} value={s}>
-                          {s}
+                      {LEAD_SOURCES.map((s) => (
+                        <option key={s.value} value={s.value}>
+                          {s.label}
                         </option>
                       ))}
                     </select>
                   </label>
+                  <label className="block text-[12px] text-[color:var(--app-muted)]">
+                    Who is in charge
+                    <select
+                      value={form.assignedUserId}
+                      onChange={(e) => setForm((c) => ({ ...c, assignedUserId: e.target.value }))}
+                      className={fieldClass}
+                    >
+                      <option value="">Unassigned</option>
+                      {members.map((member) => (
+                        <option key={member.id} value={member.id}>
+                          {member.name || member.email}
+                          {member.role ? ` (${member.role})` : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <label className="block text-[12px] text-[color:var(--app-muted)]">
+                  Source detail
+                  <input
+                    value={form.sourceDetail}
+                    onChange={(e) => setForm((c) => ({ ...c, sourceDetail: e.target.value }))}
+                    placeholder="e.g. Referred by Priya / Instagram DM / stall at Expo"
+                    className={fieldClass}
+                  />
+                </label>
+                <label className="block text-[12px] text-[color:var(--app-muted)]">
+                  Notes
+                  <textarea
+                    value={form.notes}
+                    onChange={(e) => setForm((c) => ({ ...c, notes: e.target.value }))}
+                    placeholder="Context for the next follow-up — budget, timing, what they asked…"
+                    rows={4}
+                    className={cn(fieldClass, "min-h-[6.5rem] resize-y")}
+                  />
+                </label>
+                <div className="grid gap-2 sm:grid-cols-2">
                   <label className="block text-[12px] text-[color:var(--app-muted)]">
                     UTM campaign
                     <input
@@ -1302,15 +1518,15 @@ export function CrmPage() {
                       className={fieldClass}
                     />
                   </label>
+                  <label className="flex items-end gap-2 pb-2 text-[12px] text-[color:var(--app-muted)]">
+                    <input
+                      type="checkbox"
+                      checked={form.optedInWhatsapp}
+                      onChange={(e) => setForm((c) => ({ ...c, optedInWhatsapp: e.target.checked }))}
+                    />
+                    WhatsApp opt-in
+                  </label>
                 </div>
-                <label className="flex items-center gap-2 text-[12px] text-[color:var(--app-muted)]">
-                  <input
-                    type="checkbox"
-                    checked={form.optedInWhatsapp}
-                    onChange={(e) => setForm((c) => ({ ...c, optedInWhatsapp: e.target.checked }))}
-                  />
-                  WhatsApp opt-in (required before template/free-text send)
-                </label>
                 <button
                   type="submit"
                   disabled={saving}
@@ -1324,7 +1540,13 @@ export function CrmPage() {
             <CrmPanel tint="dark" className="p-4" delay={0.08}>
               <h2 className="text-base font-semibold">Leads ({leads.length})</h2>
               <ul className="mt-3 space-y-2">
-                {leads.map((lead) => (
+                {leads.map((lead) => {
+                  const sourceLabel =
+                    LEAD_SOURCES.find((s) => s.value === (lead.source_channel || lead.source))?.label ||
+                    lead.source_channel ||
+                    lead.source ||
+                    "—"
+                  return (
                   <li key={lead.id} className="crm-chip-3d rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-soft)] px-3 py-3">
                     <div className="flex items-start justify-between gap-2">
                       <div>
@@ -1336,6 +1558,19 @@ export function CrmPage() {
                       <span className="rounded-full bg-[var(--app-chip)] px-2 py-0.5 text-[10px] font-semibold uppercase text-[var(--app-chip-ink)]">
                         {lead.stage}
                       </span>
+                    </div>
+                    <div className="mt-2 space-y-0.5 text-[11px] text-[color:var(--app-muted)]">
+                      <p>
+                        From: {sourceLabel}
+                        {lead.source_detail ? ` · ${lead.source_detail}` : ""}
+                      </p>
+                      <p>
+                        In charge:{" "}
+                        {lead.assigned_name || lead.assigned_email || "Unassigned"}
+                      </p>
+                      {lead.notes ? (
+                        <p className="line-clamp-2 text-[var(--app-ink)]/75">Notes: {lead.notes}</p>
+                      ) : null}
                     </div>
                     <p className="mt-2 text-[12px] text-[color:var(--app-muted)]">
                       {lead.next_job
@@ -1353,7 +1588,8 @@ export function CrmPage() {
                       </button>
                     ) : null}
                   </li>
-                ))}
+                  )
+                })}
               </ul>
             </CrmPanel>
           </div>
@@ -1722,6 +1958,206 @@ export function CrmPage() {
               </button>
             </div>
           </CrmPanel>
+        ) : null}
+
+        {nav === "users" ? (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <h1 className="text-xl font-semibold tracking-tight">Users</h1>
+                <p className="text-[12px] text-[color:var(--app-muted)]">
+                  People with access to {getActiveWorkspace().name}.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void refreshMembers()}
+                className="h-8 rounded-lg border border-[color:var(--app-border)] bg-[var(--app-soft)] px-3 text-[12px] font-medium"
+              >
+                Refresh
+              </button>
+            </div>
+
+            {authUser?.isAdmin ? (
+              <CrmPanel tint="dark" className="p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-semibold">Invite teammate</h2>
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#f04420]">
+                    Admin
+                  </span>
+                </div>
+                <p className="mt-1 text-[12px] text-[color:var(--app-muted)]">
+                  Create a login for this workspace. We email the password when mail is configured.
+                </p>
+                <form
+                  onSubmit={onInviteMember}
+                  className="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_auto]"
+                >
+                  <input
+                    required
+                    type="email"
+                    value={inviteEmail}
+                    onChange={(e) => setInviteEmail(e.target.value)}
+                    placeholder="teammate@company.com"
+                    className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-input)] px-3 py-2 text-[12px] outline-none"
+                  />
+                  <input
+                    value={inviteName}
+                    onChange={(e) => setInviteName(e.target.value)}
+                    placeholder="Name (optional)"
+                    className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-input)] px-3 py-2 text-[12px] outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={inviteBusy}
+                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#f04420] px-4 text-[12px] font-semibold text-white disabled:opacity-60"
+                  >
+                    {inviteBusy ? <LoaderCircle className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
+                    Invite
+                  </button>
+                </form>
+                {inviteResult ? (
+                  <div className="mt-3 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-soft)] px-3 py-2 text-[12px]">
+                    <p>
+                      {inviteResult.mailed
+                        ? "Use this password now — SES accepted the send, but inbox delivery often fails (spam / Mail Manager rules). A copy also went to the admin inbox."
+                        : "Mail did not send — share this password securely."}
+                    </p>
+                    <p className="mt-1 font-mono text-[11px]">Password: {inviteResult.password}</p>
+                    <p className="mt-0.5 font-mono text-[11px] text-[color:var(--app-muted)]">
+                      Login: {inviteResult.loginUrl}
+                    </p>
+                  </div>
+                ) : null}
+              </CrmPanel>
+            ) : null}
+
+            <CrmPanel tint="glass" className="overflow-hidden p-0">
+              {membersLoading ? (
+                <div className="min-h-[10rem]">
+                  <AppLoader label="Loading users…" />
+                </div>
+              ) : members.length === 0 ? (
+                <div className="px-4 py-8 text-center text-[13px] text-[color:var(--app-muted)]">
+                  No members yet for this workspace.
+                </div>
+              ) : (
+                <ul className="divide-y divide-[color:var(--app-border)]">
+                  {members.map((member) => {
+                    const busy = memberBusyId === member.id
+                    const editing = editingMemberId === member.id
+                    return (
+                      <li key={member.id} className="px-4 py-3">
+                        <div className="flex flex-wrap items-center gap-3">
+                          <span className="grid size-9 shrink-0 place-items-center rounded-2xl bg-[var(--app-soft)] text-[11px] font-semibold">
+                            {initials(member.name || member.email)}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            {editing ? (
+                              <div className="grid gap-2 sm:grid-cols-[1fr_8rem]">
+                                <input
+                                  value={editName}
+                                  onChange={(e) => setEditName(e.target.value)}
+                                  placeholder="Name"
+                                  className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-input)] px-3 py-1.5 text-[12px] outline-none"
+                                />
+                                <select
+                                  value={editRole}
+                                  onChange={(e) => setEditRole(e.target.value)}
+                                  className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-input)] px-3 py-1.5 text-[12px] outline-none"
+                                >
+                                  <option value="member">Member</option>
+                                  <option value="owner">Owner</option>
+                                  <option value="admin">Admin</option>
+                                </select>
+                              </div>
+                            ) : (
+                              <>
+                                <p className="truncate text-[13px] font-medium">
+                                  {member.name || member.email}
+                                </p>
+                                <p className="truncate text-[11px] text-[color:var(--app-muted)]">
+                                  {member.email}
+                                </p>
+                              </>
+                            )}
+                          </div>
+                          {!editing ? (
+                            <div className="flex flex-col items-end gap-0.5">
+                              <span className="rounded-full bg-[var(--app-soft)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em]">
+                                {member.role || "member"}
+                              </span>
+                              {member.isAdmin ? (
+                                <span className="text-[10px] font-medium text-[#f04420]">Platform admin</span>
+                              ) : null}
+                            </div>
+                          ) : null}
+                          {authUser?.isAdmin ? (
+                            <div className="flex flex-wrap items-center gap-1">
+                              {editing ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => void onSaveMember(member.id)}
+                                    className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#f04420] px-2.5 text-[11px] font-semibold text-white disabled:opacity-60"
+                                  >
+                                    {busy ? <LoaderCircle className="size-3 animate-spin" /> : <Check className="size-3" />}
+                                    Save
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => setEditingMemberId(null)}
+                                    className="h-8 rounded-lg border border-[color:var(--app-border)] bg-[var(--app-soft)] px-2.5 text-[11px] font-medium"
+                                  >
+                                    Cancel
+                                  </button>
+                                </>
+                              ) : (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => void onResendMember(member)}
+                                    title="Resend invite"
+                                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-[color:var(--app-border)] bg-[var(--app-soft)] px-2.5 text-[11px] font-medium disabled:opacity-60"
+                                  >
+                                    {busy ? <LoaderCircle className="size-3 animate-spin" /> : <Mail className="size-3" />}
+                                    Resend
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => startEditMember(member)}
+                                    title="Edit"
+                                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-[color:var(--app-border)] bg-[var(--app-soft)] px-2.5 text-[11px] font-medium disabled:opacity-60"
+                                  >
+                                    <Pencil className="size-3" />
+                                    Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={busy || member.id === authUser.id}
+                                    onClick={() => void onDeleteMember(member)}
+                                    title="Delete"
+                                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-[color:var(--app-border)] bg-[var(--app-soft)] px-2.5 text-[11px] font-medium text-[#b42318] disabled:opacity-60"
+                                  >
+                                    <Trash2 className="size-3" />
+                                    Delete
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          ) : null}
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </CrmPanel>
+          </div>
         ) : null}
 
         {nav === "settings" ? (

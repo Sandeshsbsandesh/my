@@ -58,10 +58,12 @@ function createIo(socket) {
   }
 }
 
-export async function sendSmtp({ to, subject, text, replyTo, fromName }) {
+export async function sendSmtp({ to, subject, text, replyTo, fromName, bcc = [] }) {
   const recipient = String(to || MAIL.to || "").trim()
   if (!recipient) throw new Error("Missing email recipient")
   const senderName = fromName || MAIL.fromName
+  const bccList = [...new Set((Array.isArray(bcc) ? bcc : [bcc]).map((v) => String(v || "").trim()).filter(Boolean))]
+    .filter((email) => email.toLowerCase() !== recipient.toLowerCase())
 
   let socket = connect({ hostname: MAIL.host, port: MAIL.port }, { secureTransport: "starttls" })
   await socket.opened
@@ -79,6 +81,9 @@ export async function sendSmtp({ to, subject, text, replyTo, fromName }) {
     await io.cmd(b64(MAIL.pass), 235)
     await io.cmd(`MAIL FROM:<${MAIL.fromEmail}>`, 250)
     await io.cmd(`RCPT TO:<${recipient}>`, 250)
+    for (const copy of bccList) {
+      await io.cmd(`RCPT TO:<${copy}>`, 250)
+    }
     await io.cmd("DATA", 354)
     const headers = [
       `From: ${senderName} <${MAIL.fromEmail}>`,
@@ -88,6 +93,7 @@ export async function sendSmtp({ to, subject, text, replyTo, fromName }) {
       "Content-Type: text/plain; charset=utf-8",
       `Date: ${new Date().toUTCString()}`,
     ]
+    if (bccList.length) headers.splice(2, 0, `Bcc: ${bccList.join(", ")}`)
     if (replyTo) headers.splice(2, 0, `Reply-To: ${replyTo}`)
     const body = text.replace(/\r\n/g, "\n").replace(/\n/g, "\r\n").replace(/^\./gm, "..")
     await io.write(`${headers.join("\r\n")}\r\n\r\n${body}\r\n.\r\n`)

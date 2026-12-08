@@ -1,8 +1,96 @@
+import { useState, type FormEvent } from "react"
 import { Link } from "react-router-dom"
 import { ArrowUpRight, Bot, Globe2, MessageSquare, Play } from "lucide-react"
 import { AppCard, AppShell } from "../components/app/AppShell"
 import { Seo } from "../components/Seo"
 import { products } from "../data/site"
+import { getStoredUser, inviteUser } from "../lib/auth-client"
+import { getActiveWorkspace } from "../lib/workspaces"
+
+function AdminInviteCard() {
+  const user = getStoredUser()
+  const workspace = getActiveWorkspace()
+  const [email, setEmail] = useState("")
+  const [name, setName] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  const [result, setResult] = useState<{ password: string; loginUrl: string; mailed: boolean } | null>(
+    null,
+  )
+
+  if (!user?.isAdmin) return null
+
+  async function onInvite(event: FormEvent) {
+    event.preventDefault()
+    setError("")
+    setResult(null)
+    setBusy(true)
+    try {
+      const payload = await inviteUser({
+        email,
+        name,
+        workspaceSlug: workspace.slug,
+        role: "member",
+        loginOrigin: window.location.origin,
+      })
+      setResult({
+        password: payload.credentials.password,
+        loginUrl: payload.credentials.loginUrl,
+        mailed: payload.mailed,
+      })
+      setEmail("")
+      setName("")
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Invite failed")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <AppCard title="Invite teammate" className="mt-3" action={<span className="text-[11px] text-[#f04420]">Admin</span>}>
+      <p className="text-[12px] text-[color:var(--app-muted)]">
+        Signed in as platform admin <span className="font-medium text-[var(--app-ink)]">{user.email}</span>. Create a
+        login and we email the password (or copy it if mail is offline).
+      </p>
+      <form onSubmit={onInvite} className="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+        <input
+          required
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="teammate@company.com"
+          className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-input)] px-3 py-2 text-[12px] outline-none"
+        />
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Name (optional)"
+          className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-input)] px-3 py-2 text-[12px] outline-none"
+        />
+        <button
+          type="submit"
+          disabled={busy}
+          className="rounded-xl bg-[#f04420] px-4 py-2 text-[12px] font-semibold text-white disabled:opacity-60"
+        >
+          {busy ? "Sending…" : "Send login"}
+        </button>
+      </form>
+      {error ? <p className="mt-2 text-[12px] text-red-500">{error}</p> : null}
+      {result ? (
+        <div className="mt-3 rounded-xl bg-[var(--app-soft)] px-3 py-2 text-[12px] text-[var(--app-ink)]">
+          <p>
+            {result.mailed
+              ? "Use the password below — SES accepted the send, but inbox delivery is unreliable."
+              : "Mail offline — share these manually:"}
+          </p>
+          <p className="mt-1 font-mono text-[11px]">Password: {result.password}</p>
+          <p className="font-mono text-[11px]">Login: {result.loginUrl}</p>
+        </div>
+      ) : null}
+    </AppCard>
+  )
+}
 
 const timeline = [
   { label: "Lead upload", span: "col-span-2", tone: "cream" as const, start: "Day 0" },
@@ -21,6 +109,7 @@ const checklist = [
 ]
 
 export function WorkspacePage() {
+  const workspace = getActiveWorkspace()
   return (
     <div>
       <Seo
@@ -31,7 +120,7 @@ export function WorkspacePage() {
       />
       <AppShell
         activeNav="websites"
-        title="GoodKarma workspace"
+        title={`${workspace.name || "Workspace"} hub`}
         subtitle="Welcome back. Manage products and business operations."
         tabs={[
           { id: "overview", label: "Overview", active: true },
@@ -107,7 +196,9 @@ export function WorkspacePage() {
           </>
         }
       >
-        <div className="grid gap-3 lg:grid-cols-3">
+        <AdminInviteCard />
+
+        <div className="mt-3 grid gap-3 lg:grid-cols-3">
           {products.map((product) => (
             <AppCard
               key={product.id}

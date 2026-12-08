@@ -8,6 +8,7 @@ type SeoProps = {
   path: string
   jsonLd?: unknown
   index?: boolean
+  keywords?: string[]
 }
 
 function upsertMeta(kind: "name" | "property", key: string, content: string) {
@@ -47,8 +48,10 @@ function upsertJsonLd(data: unknown) {
   node.text = JSON.stringify(data)
 }
 
-export function Seo({ title, description, path, jsonLd, index = true }: SeoProps) {
+export function Seo({ title, description, path, jsonLd, index = true, keywords }: SeoProps) {
   const packed = JSON.stringify(jsonLd ?? null)
+  const keywordList = keywords?.length ? [...SEO_KEYWORDS, ...keywords] : SEO_KEYWORDS
+  const keywordText = Array.from(new Set(keywordList)).join(", ")
 
   useEffect(() => {
     const url = absoluteUrl(path)
@@ -56,7 +59,7 @@ export function Seo({ title, description, path, jsonLd, index = true }: SeoProps
     document.title = title
     document.documentElement.lang = "en-IN"
     upsertMeta("name", "description", description)
-    upsertMeta("name", "keywords", SEO_KEYWORDS.join(", "))
+    upsertMeta("name", "keywords", keywordText)
     upsertMeta("name", "author", "Zebriyo")
     upsertMeta(
       "name",
@@ -80,7 +83,7 @@ export function Seo({ title, description, path, jsonLd, index = true }: SeoProps
     upsertMeta("name", "twitter:description", description)
     upsertMeta("name", "twitter:image", image)
     upsertJsonLd(jsonLd)
-  }, [title, description, path, packed, jsonLd, index])
+  }, [title, description, path, packed, jsonLd, index, keywordText])
 
   return null
 }

@@ -84,10 +84,19 @@ const DEFAULT_STAGES = [
   "lost",
 ]
 
-/** Resolve tenant by slug — creates an empty org (+ default pipeline) when missing. */
+/**
+ * Resolve tenant by slug.
+ * Does not create orgs unless options.createIfMissing === true
+ * (workspace create / first-login provisioning uses crm-auth helpers instead).
+ */
 export async function ensureTenant(sql, slug = DEFAULT_ORG, options = {}) {
   let orgs = await sql`select id, name, slug, timezone from organizations where slug = ${slug} limit 1`
   if (!orgs[0]) {
+    if (!options.createIfMissing) {
+      const err = new Error(`Organization not found: ${slug}`)
+      err.status = 404
+      throw err
+    }
     const name = String(options.name || "").trim() || titleFromSlug(slug)
     const [created] = await sql`
       insert into organizations (name, slug, timezone)
@@ -435,6 +444,10 @@ export async function listLeads(env = {}, slug = DEFAULT_ORG, limit = 50) {
       l.organisation_name,
       l.category,
       l.source,
+      l.source_channel,
+      l.source_detail,
+      l.notes,
+      l.assigned_user_id,
       l.stage,
       l.status,
       l.automation_paused,
@@ -442,6 +455,8 @@ export async function listLeads(env = {}, slug = DEFAULT_ORG, limit = 50) {
       c.full_name as contact_name,
       c.email as contact_email,
       c.phone as contact_phone,
+      au.name as assigned_name,
+      au.email as assigned_email,
       (
         select json_build_object(
           'id', j.id,
@@ -463,6 +478,7 @@ export async function listLeads(env = {}, slug = DEFAULT_ORG, limit = 50) {
       order by is_primary desc, created_at asc
       limit 1
     ) c on true
+    left join app_users au on au.id = l.assigned_user_id
     where l.organization_id = ${org.id}
     order by l.created_at desc
     limit ${Math.min(Math.max(Number(limit) || 50, 1), 200)}
@@ -499,12 +515,24 @@ export async function createLead(env = {}, payload = {}, slug = DEFAULT_ORG) {
   const utmTerm = String(payload.utmTerm || payload.utm_term || "").trim()
   const website = String(payload.website || "").trim()
   const industry = String(payload.industry || "").trim()
+  const notes = String(payload.notes || "").trim()
+  const assignedUserId = String(payload.assignedUserId || payload.assigned_user_id || "").trim() || null
   const optedInWhatsapp = Boolean(payload.optedInWhatsapp || payload.opted_in_whatsapp)
   const optedInEmail = payload.optedInEmail === false || payload.opted_in_email === false ? false : true
 
   if (!organisationName) throw new Error("organisationName is required")
   if (!contactName) throw new Error("contactName is required")
   if (!email || !email.includes("@")) throw new Error("A valid email is required")
+
+  if (assignedUserId) {
+    const member = await sql`
+      select m.user_id
+      from organization_members m
+      where m.organization_id = ${org.id} and m.user_id = ${assignedUserId}
+      limit 1
+    `
+    if (!member[0]) throw new Error("Assigned user is not a member of this workspace")
+  }
 
   const unsub = await sql`
     select id from unsubscribe_records
@@ -529,12 +557,13 @@ export async function createLead(env = {}, payload = {}, slug = DEFAULT_ORG) {
 
   const [lead] = await sql`
     insert into leads (
-      organization_id, pipeline_id, organisation_name, website, industry, category, source,
+      organization_id, pipeline_id, assigned_user_id, organisation_name, website, industry, category, source,
       source_channel, source_detail, utm_source, utm_medium, utm_campaign, utm_content, utm_term,
-      opted_in_whatsapp, opted_in_email, stage, status
+      notes, opted_in_whatsapp, opted_in_email, stage, status
     ) values (
       ${org.id},
       ${pipelines[0]?.id || null},
+      ${assignedUserId},
       ${organisationName},
       ${website || null},
       ${industry || null},
@@ -547,12 +576,13 @@ export async function createLead(env = {}, payload = {}, slug = DEFAULT_ORG) {
       ${utmCampaign || null},
       ${utmContent || null},
       ${utmTerm || null},
+      ${notes || null},
       ${optedInWhatsapp},
       ${optedInEmail},
       'new_lead',
       'active'
     )
-    returning id, organisation_name, stage, status, source, source_channel, created_at
+    returning id, organisation_name, stage, status, source, source_channel, source_detail, notes, assigned_user_id, created_at
   `
 
   const [contact] = await sql`
@@ -576,6 +606,8 @@ export async function createLead(env = {}, payload = {}, slug = DEFAULT_ORG) {
         sourceChannel,
         sourceDetail,
         category,
+        notes: notes || null,
+        assignedUserId,
         utm: { utmSource, utmMedium, utmCampaign, utmContent, utmTerm },
       })}::jsonb
     )

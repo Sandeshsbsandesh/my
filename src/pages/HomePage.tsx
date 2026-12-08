@@ -10,6 +10,7 @@ import { HowItWorks } from "../sections/HowItWorks"
 import { NightShift } from "../sections/NightShift"
 import { Pricing } from "../sections/Pricing"
 import { Products } from "../sections/Products"
+import { Testimonials } from "../sections/Testimonials"
 import { Websites } from "../sections/Websites"
 
 const INTRO_KEY = "zebriyo.intro.seen"
@@ -76,6 +77,7 @@ export function HomePage() {
       <NightShift />
       <Websites />
       <HowItWorks />
+      <Testimonials />
       <Pricing />
       <Faq />
       <Contact />
