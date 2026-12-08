@@ -192,7 +192,7 @@ export function Testimonials() {
           <SectionHead
             wide
             kicker="Testimonials"
-            titleClassName="whitespace-nowrap text-[clamp(1.35rem,3.4vw,3.25rem)]"
+            titleClassName="md:whitespace-nowrap md:text-[clamp(1.35rem,3.4vw,3.25rem)]"
             title={
               <>
                 What clients say after we <span className="italic">build and launch</span>
@@ -201,7 +201,7 @@ export function Testimonials() {
           />
         </Reveal>
 
-        <div className="relative mt-7 grid gap-3 md:grid-cols-3 md:gap-4">
+        <div className="relative mt-7 grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 md:gap-4">
           {ITEMS.map((item, index) => (
             <TestimonialCard key={item.id} item={item} index={index} />
           ))}

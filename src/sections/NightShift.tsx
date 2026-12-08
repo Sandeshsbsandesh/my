@@ -144,7 +144,7 @@ export function NightShift() {
     <section
       ref={ref}
       id="night-shift"
-      className="relative flex min-h-[calc(100svh-4rem)] flex-col justify-center overflow-hidden bg-[#07080d] text-paper"
+      className="relative flex flex-col justify-center overflow-hidden bg-[#07080d] text-paper lg:min-h-[calc(100svh-4rem)]"
     >
       <div
         aria-hidden
@@ -155,7 +155,7 @@ export function NightShift() {
         className="pointer-events-none absolute inset-0 opacity-[0.3] [background-image:linear-gradient(rgba(255,255,255,0.04)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.04)_1px,transparent_1px)] [background-size:40px_40px] [mask-image:radial-gradient(ellipse_at_center,#000_28%,transparent_72%)]"
       />
 
-      <div className="wrap relative py-8 sm:py-10">
+      <div className="wrap relative py-10 sm:py-12 lg:py-10">
         {/* Compact header row */}
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between lg:gap-8">
           <div className="max-w-xl">
@@ -163,7 +163,7 @@ export function NightShift() {
               <span className="size-1.5 rounded-full bg-accent" aria-hidden />
               AI Sales Agent · Night shift
             </p>
-            <h2 className="mt-2 font-serif text-[clamp(1.7rem,3.6vw,2.6rem)] leading-[1] tracking-[-0.03em]">
+            <h2 className="mt-2 font-serif text-[clamp(1.85rem,6.5vw,2.6rem)] leading-[1.05] tracking-[-0.03em]">
               While you sleep, it keeps selling.
             </h2>
             <p className="mt-2 max-w-[44ch] text-sm leading-snug text-paper/55">
@@ -171,7 +171,7 @@ export function NightShift() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-white/10 bg-white/[0.035] px-4 py-2.5 backdrop-blur-md">
+          <div className="flex w-full flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-white/10 bg-white/[0.035] px-3.5 py-2.5 backdrop-blur-md sm:w-auto sm:gap-x-5 sm:px-4 lg:w-auto">
             <div className="flex items-baseline gap-1.5">
               <Moon className="size-3.5 text-paper/50" />
               <span className="font-serif text-2xl leading-none tabular-nums tracking-[-0.02em]">
@@ -282,29 +282,42 @@ export function NightShift() {
           </div>
         </div>
 
-        {/* Mobile compact */}
-        <div className="mt-5 grid grid-cols-[1fr_auto_1fr] items-center gap-2 lg:hidden">
-          <ul className="space-y-2">
-            {INPUTS.map((node, i) => (
-              <li key={node.title} className="h-11">
-                <NodeCard node={node} active={active === i} />
-              </li>
-            ))}
-          </ul>
-          <div className="size-16 shrink-0">
-            <Core running={running} />
+        {/* Mobile vertical flow — desktop diagram unchanged above */}
+        <div className="mt-6 space-y-3 lg:hidden">
+          <div>
+            <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-paper/40">Coming in</p>
+            <ul className="space-y-2">
+              {INPUTS.map((node, i) => (
+                <li key={node.title} className="h-12">
+                  <NodeCard node={node} active={active === i} />
+                </li>
+              ))}
+            </ul>
           </div>
-          <ul className="space-y-2">
-            {OUTPUTS.map((node, i) => (
-              <li key={node.title} className="h-11">
-                <NodeCard node={node} active={active === i} />
-              </li>
-            ))}
-          </ul>
+
+          <div className="flex flex-col items-center gap-2 py-1">
+            <span aria-hidden className="h-5 w-px bg-gradient-to-b from-white/25 to-white/5" />
+            <div className="size-[4.5rem] shrink-0 sm:size-20">
+              <Core running={running} />
+            </div>
+            <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-paper/45">Agent desk</p>
+            <span aria-hidden className="h-5 w-px bg-gradient-to-b from-white/5 to-white/25" />
+          </div>
+
+          <div>
+            <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-paper/40">Going out</p>
+            <ul className="space-y-2">
+              {OUTPUTS.map((node, i) => (
+                <li key={node.title} className="h-12">
+                  <NodeCard node={node} active={active === i} />
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
 
         {/* Single activity strip */}
-        <div className="mt-4 flex items-center gap-3 overflow-hidden rounded-xl border border-white/10 bg-black/30 px-3.5 py-2.5 font-mono text-[11px] sm:text-[12px]">
+        <div className="mt-5 flex items-center gap-2.5 overflow-hidden rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 font-mono text-[11px] sm:gap-3 sm:px-3.5 sm:text-[12px]">
           <span className="shrink-0 text-paper/35">Live</span>
           <span className="hidden h-3 w-px shrink-0 bg-white/10 sm:block" />
           <div className="relative min-h-[1.1em] min-w-0 flex-1 overflow-hidden">

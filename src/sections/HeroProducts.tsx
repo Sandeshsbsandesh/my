@@ -417,7 +417,7 @@ export function HeroProducts({ run, previewHref }: { run: boolean; previewHref: 
               Zebriyo suite
             </p>
             <div
-              className="inline-flex max-w-full overflow-hidden rounded-full border border-ink/[0.08] bg-[#f3f0e8]/80 shadow-[0_10px_24px_-22px_rgba(16,19,27,0.3)]"
+              className="flex max-w-full flex-wrap gap-1.5 sm:inline-flex sm:flex-nowrap sm:gap-0 sm:overflow-hidden sm:rounded-full sm:border sm:border-ink/[0.08] sm:bg-[#f3f0e8]/80 sm:shadow-[0_10px_24px_-22px_rgba(16,19,27,0.3)]"
               role="list"
               aria-label="Zebriyo products"
             >
@@ -427,12 +427,12 @@ export function HeroProducts({ run, previewHref }: { run: boolean; previewHref: 
                   href={item.href}
                   role="listitem"
                   className={cn(
-                    "flex min-w-0 items-center gap-1.5 px-2.5 py-1.5 transition sm:px-3",
+                    "flex min-w-0 items-center gap-1.5 rounded-full border border-ink/[0.08] px-2.5 py-1.5 transition sm:rounded-none sm:border-0 sm:px-3",
                     item.tone === "paper" && "bg-[#faf7f1] text-ink hover:bg-[#fff8f1]",
                     item.tone === "soft" && "bg-ink/[0.05] text-ink hover:bg-ink/[0.08]",
                     item.tone === "heat" && "bg-[#F04420]/10 text-ink hover:bg-[#F04420]/16",
                     item.tone === "ink" && "bg-ink/[0.88] text-[#f3f0e8] hover:bg-ink",
-                    i > 0 && "border-l border-ink/[0.07]",
+                    i > 0 && "sm:border-l sm:border-ink/[0.07]",
                   )}
                   initial={reduce ? false : { opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -448,7 +448,7 @@ export function HeroProducts({ run, previewHref }: { run: boolean; previewHref: 
                   >
                     <SuiteIcon kind={item.icon} />
                   </span>
-                  <span className="truncate text-[9px] font-semibold uppercase tracking-[0.1em] sm:text-[10px] sm:tracking-[0.12em]">
+                  <span className="text-[9px] font-semibold uppercase tracking-[0.1em] sm:truncate sm:text-[10px] sm:tracking-[0.12em]">
                     {item.label}
                   </span>
                 </motion.a>
