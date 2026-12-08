@@ -8,10 +8,10 @@ const EASE = [0.16, 1, 0.3, 1] as const
 const SPRING = { type: "spring" as const, stiffness: 260, damping: 22 }
 const URL_TEXT = "yourbusiness.in"
 const DRAFT = "Hi Meera, sharing the school-fees proposal we discussed. Free for a quick call Thursday?"
-const LOOP_MS = 4800
+const LOOP_MS = 3400
 
-/** Timeline in ms for one demo pass. */
-const STEPS = [0, 160, 520, 820, 1100, 1400, 1750, 2050, 2750, 3100, 3650]
+/** Timeline in ms for one demo pass. Agent card lands by ~100ms. */
+const STEPS = [0, 80, 100, 280, 450, 650, 900, 1200, 1600, 1900, 2300]
 
 function useSteps(run: boolean) {
   const reduce = useReducedMotion()
@@ -56,7 +56,7 @@ function ProductStage({ run }: { run: boolean }) {
   const reduce = useReducedMotion()
   const step = useSteps(run)
   const url = useTyped(URL_TEXT, step >= 2 && step < 10)
-  const draft = useTyped(DRAFT, step >= 7 && step < 10, 18)
+  const draft = useTyped(DRAFT, step >= 3 && step < 10, 14)
   const live = step >= 1 && !reduce
 
   return (
@@ -198,12 +198,12 @@ function ProductStage({ run }: { run: boolean }) {
         </>
       ) : null}
 
-      {/* Agent card */}
+      {/* Agent card — arrives ~0.1s into the product demo */}
       <motion.div
         className="absolute bottom-0 right-0 z-10 w-[72%] rounded-2xl bg-[#10131b] p-4 text-paper shadow-[0_40px_80px_-30px_rgba(16,19,27,0.8)] ring-1 ring-white/10"
         initial={false}
         animate={
-          step >= 7
+          step >= 2
             ? {
                 opacity: 1,
                 x: 0,
@@ -214,22 +214,22 @@ function ProductStage({ run }: { run: boolean }) {
             : { opacity: 0, x: 72, y: 24, rotate: 6, scale: 0.92 }
         }
         transition={
-          step >= 7
+          step >= 2
             ? {
-                opacity: { duration: 0.55, ease: EASE },
-                x: SPRING,
+                opacity: { duration: 0.28, ease: EASE },
+                x: { ...SPRING, stiffness: 320, damping: 24 },
                 rotate: SPRING,
                 scale: SPRING,
-                y: step >= 9 ? { duration: 4.8, repeat: Infinity, ease: "easeInOut", delay: 0.4 } : { duration: 0.6 },
+                y: step >= 9 ? { duration: 4.8, repeat: Infinity, ease: "easeInOut", delay: 0.2 } : { duration: 0.35 },
               }
-            : { duration: 0.35 }
+            : { duration: 0.2 }
         }
       >
         <div className="flex items-center justify-between">
           <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-paper/50">
             <motion.span
-              animate={step >= 7 ? { rotate: [0, 18, -10, 0] } : { rotate: 0 }}
-              transition={{ duration: 1.2, delay: 0.2 }}
+              animate={step >= 2 ? { rotate: [0, 18, -10, 0] } : { rotate: 0 }}
+              transition={{ duration: 0.8, delay: 0.05 }}
             >
               <Sparkles className="size-3 text-[#F04420]" />
             </motion.span>
@@ -238,8 +238,8 @@ function ProductStage({ run }: { run: boolean }) {
           <motion.span
             className="flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[10px] text-paper/70"
             initial={false}
-            animate={step >= 7 ? { scale: [0.8, 1.08, 1], opacity: 1 } : { scale: 0.8, opacity: 0 }}
-            transition={{ duration: 0.45, delay: 0.15 }}
+            animate={step >= 2 ? { scale: [0.8, 1.08, 1], opacity: 1 } : { scale: 0.8, opacity: 0 }}
+            transition={{ duration: 0.28, delay: 0.06 }}
           >
             <MessageCircle className="size-3" /> New lead
           </motion.span>
@@ -247,14 +247,14 @@ function ProductStage({ run }: { run: boolean }) {
         <motion.p
           className="mt-2.5 text-sm font-medium"
           initial={false}
-          animate={step >= 7 ? { opacity: 1, y: 0 } : { opacity: 0, y: 8 }}
-          transition={{ delay: 0.2, duration: 0.4 }}
+          animate={step >= 2 ? { opacity: 1, y: 0 } : { opacity: 0, y: 8 }}
+          transition={{ delay: 0.08, duration: 0.28 }}
         >
           Meera Nair · Asha Kiran Trust
         </motion.p>
         <p className="mt-1.5 min-h-[2.8rem] text-[12px] leading-snug text-paper/65">
           {draft}
-          {step >= 7 && draft.length < DRAFT.length ? (
+          {step >= 3 && draft.length < DRAFT.length ? (
             <span className="ml-0.5 inline-block h-3 w-px animate-pulse bg-[#F04420]/80" />
           ) : null}
         </p>

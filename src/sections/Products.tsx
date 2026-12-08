@@ -305,7 +305,6 @@ export function Products() {
               Get online fast. <span className="italic text-accent">Never miss a lead.</span>
             </>
           }
-          lede="Two products. Pick one or both — they are billed separately."
         />
 
         <div id="product-list" className="mt-10 grid scroll-mt-24 gap-4 lg:grid-cols-2">

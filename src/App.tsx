@@ -9,6 +9,7 @@ import { CustomSoftwarePage } from "./pages/CustomSoftwarePage"
 import { DigitalMarketingPage } from "./pages/DigitalMarketingPage"
 import { FeedbackPage } from "./pages/FeedbackPage"
 import { HomePage } from "./pages/HomePage"
+import { IntroPage } from "./pages/IntroPage"
 import { LoginPage } from "./pages/LoginPage"
 import { NotFoundPage } from "./pages/NotFoundPage"
 import { PrivacyPage } from "./pages/PrivacyPage"
@@ -26,6 +27,7 @@ export default function App() {
     <BrowserRouter basename={basename}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/intro" element={<IntroPage />} />
 
         {/* Product surfaces — login required */}
         <Route

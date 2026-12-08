@@ -14,8 +14,8 @@ function hashSkipsHeroGate(hash: string) {
   return Boolean(id) && id !== "hero"
 }
 
-const HOLD_MS = 2500
-const READ_MS = 5000
+const HOLD_MS = 1600
+const READ_MS = 2800
 
 type Advantage = {
   n: string
@@ -58,9 +58,9 @@ const SCENES: Array<{
     id: "preview",
     label: "Products",
     theme: "hero-scene-cream",
-    hold: 4200,
+    hold: 2400,
     from: "right",
-    enter: 1100,
+    enter: 700,
     title: "Digital products that move you forward.",
     ice: "forward",
     next: "online",
@@ -76,9 +76,9 @@ const SCENES: Array<{
     id: "simple",
     label: "Websites",
     theme: "hero-scene-night",
-    hold: HOLD_MS,
+    hold: HOLD_MS + 1100,
     from: "circle",
-    enter: 1100,
+    enter: 700,
     title: "Your digital identity.",
     accent: "identity.",
     eyebrow: "Product — Websites",
@@ -95,7 +95,7 @@ const SCENES: Array<{
     theme: "hero-scene-heat",
     hold: HOLD_MS,
     from: "slant",
-    enter: 1100,
+    enter: 700,
     title: "Your intelligent sales assistant.",
     eyebrow: "Product — AI Sales Agent",
     sub: "Lead management, AI follow-ups, and reply detection — a virtual sales executive that works 24/7.",
@@ -109,9 +109,9 @@ const SCENES: Array<{
     id: "identity",
     label: "Presence",
     theme: "hero-scene-cream",
-    hold: READ_MS,
+    hold: READ_MS + 500,
     from: "up",
-    enter: 1100,
+    enter: 700,
     title: "What Zebriyo builds.",
     sub: "Products that help you show up and sell.",
     button: "primary",
@@ -155,9 +155,9 @@ const SCENES: Array<{
     id: "growth",
     label: "Growth",
     theme: "hero-scene-night",
-    hold: READ_MS,
+    hold: READ_MS + 500,
     from: "down",
-    enter: 1100,
+    enter: 700,
     title: "What keeps working.",
     sub: "After launch — presence, pipeline, and follow-through.",
     button: "light",

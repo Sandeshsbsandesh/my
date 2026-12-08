@@ -404,7 +404,7 @@
   }
 
   .hero-seg.is-on .hero-seg-fill {
-    animation: hero-seg-fill 4s linear forwards;
+    animation: hero-seg-fill 1.6s linear forwards;
   }
 
   @keyframes hero-scene-drift {
@@ -639,110 +639,210 @@
     pointer-events: none;
   }
 
-  .site-intro-shade {
-    position: fixed;
-    inset: 0;
-    background: #f8f5ed;
+  /* Pendulum wipe intro */
+  .site-intro-pendulum {
+    background: #ec6a44;
   }
 
-  .site-intro-field {
-    position: fixed;
+  .site-intro-pendulum.reveal {
+    opacity: 0;
+    transition: opacity 0.55s ease;
+    pointer-events: none;
+  }
+
+  .si-pend-hero {
+    position: absolute;
     inset: 0;
     overflow: hidden;
-    --orbit: -52vh;
+    background: radial-gradient(ellipse 80% 70% at 50% 45%, #f07550 0%, #ec6a44 55%, #d9542f 100%);
+    font-family: Jost, system-ui, sans-serif;
   }
 
-  .site-intro.reveal .site-intro-field {
-    opacity: 0;
-    transition: opacity 0.9s ease 0.15s;
-  }
-
-  .site-intro-spin {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 0;
-    height: 0;
-    animation: intro-spin 42s linear infinite;
-  }
-
-  .site-intro-slot {
-    position: absolute;
-    transform: rotate(var(--a)) translateY(var(--orbit));
-  }
-
-  .site-intro-face {
-    width: 100%;
-    height: 100%;
-    animation: intro-spin 42s linear infinite reverse;
-  }
-
-  .site-intro-tilt {
-    width: 100%;
-    height: 100%;
-    padding: 7px;
-    border-radius: 18px;
-    background: #fff;
-    box-shadow: 0 24px 50px -28px rgba(16, 19, 27, 0.55);
-    transform: rotate(calc(var(--tilt) - var(--a)));
-  }
-
-  .site-intro-phone {
-    border-radius: 28px;
-    background: #1c1c1c;
-    padding: 8px;
-  }
-
-  .site-intro-screen {
-    height: 100%;
-    overflow: hidden;
-    border-radius: 12px;
-  }
-
-  .site-intro-phone .site-intro-screen {
-    border-radius: 20px;
-  }
-
-  .site-intro-flyer {
-    position: fixed;
-    z-index: 75;
-    transform-origin: center;
-    transform: translate3d(0, 0, 0) rotate(var(--tilt)) scale(1, 1);
-    transition:
-      transform 1.05s cubic-bezier(0.16, 1, 0.3, 1),
-      opacity 0.3s ease 0.7s;
-  }
-
-  .site-intro-flyer .site-intro-tilt {
-    transform: none;
-  }
-
-  .site-intro-flyer.go {
-    transform: translate3d(var(--tx), var(--ty), 0) rotate(var(--turn)) scale(var(--sx), var(--sy));
-    opacity: 0;
-  }
-
-  .site-intro-flyer.lead {
-    transition-delay: 0s, 0.82s;
-  }
-
-  .site-intro-field::after {
-    content: "";
+  .si-pend-layer {
     position: absolute;
     inset: 0;
-    background: radial-gradient(ellipse at center, #f8f5ed 0 22%, rgb(248 245 237 / 0.72) 38%, transparent 62%);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 0 1.25rem;
+    visibility: hidden;
+    pointer-events: none;
   }
 
-  @media (max-width: 760px) {
-    .site-intro-field {
-      --orbit: -68vw;
+  @media (min-width: 768px) {
+    .si-pend-layer {
+      align-items: flex-start;
+      padding: 19vh 1.5rem 0;
     }
   }
 
-  .site-intro.reveal .site-intro-shade {
-    background: #f8f5ed;
+  .si-pend-layer h2 {
+    font-family: "Archivo Black", "Arial Black", Arial, sans-serif;
+    font-weight: 400;
+    text-transform: uppercase;
+    text-align: center;
+    line-height: 0.9;
+    letter-spacing: -0.02em;
+    margin-inline: auto;
+  }
+
+  .si-pend-layer.cream h2 {
+    color: #fff6ee;
+  }
+
+  .si-pend-layer.ink h2 {
+    color: #22130e;
+  }
+
+  .si-pend-layer.s1 h2 {
+    font-size: clamp(44px, 8.4vw, 136px);
+    max-width: 14ch;
+  }
+
+  .si-pend-layer.s2 h2 {
+    font-size: clamp(52px, 10vw, 160px);
+    max-width: 9ch;
+  }
+
+  .si-pend-layer.s3 h2 {
+    font-size: clamp(52px, 10vw, 160px);
+    max-width: 9ch;
+  }
+
+  .si-pend-layer.s4 h2 {
+    font-size: clamp(52px, 11vw, 176px);
+    max-width: 7ch;
+  }
+
+  .si-pend-layer.s5 h2 {
+    font-size: clamp(40px, 7.2vw, 120px);
+    max-width: 12ch;
+  }
+
+  .si-pendulum {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    width: 0;
+    transform-origin: 0 0;
+    z-index: 3;
+    will-change: transform;
+  }
+
+  .si-pend-string {
+    position: absolute;
+    left: -1px;
+    top: 0;
+    width: 2px;
+    background: linear-gradient(#7a1e0c, #3a0d05);
+  }
+
+  .si-pend-weight {
+    position: absolute;
+    left: -52px;
+    width: 104px;
+    height: 112px;
+  }
+
+  .si-pend-hook {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    width: 18px;
+    height: 18px;
+    margin-left: -9px;
+    border-radius: 50%;
+    border: 3px solid #3a0d05;
+  }
+
+  .si-pend-tag {
+    position: absolute;
+    left: 0;
+    top: 14px;
+    width: 104px;
+    height: 98px;
+    border-radius: 22px;
+    background: linear-gradient(155deg, #4a2a20 0%, #2a1510 45%, #170a06 100%);
+    box-shadow:
+      inset 0 2px 0 rgba(255, 255, 255, 0.12),
+      inset 0 -6px 12px rgba(0, 0, 0, 0.45),
+      0 24px 30px -10px rgba(60, 10, 0, 0.55),
+      0 6px 10px rgba(60, 10, 0, 0.3);
+  }
+
+  .si-pend-tag svg {
+    position: absolute;
+    inset: 14px;
+    width: 76px;
+    height: 70px;
+    overflow: visible;
+  }
+
+  .si-pend-orbit {
+    transform-box: view-box;
+    transform-origin: 60px 60px;
+  }
+
+  .site-intro-pendulum.settled .si-pend-orbit {
+    animation: intro-spin 14s linear infinite;
+  }
+
+  .si-pend-shadow {
+    position: absolute;
+    left: 50%;
+    width: 120px;
+    height: 18px;
+    margin-left: -60px;
+    border-radius: 50%;
+    background: radial-gradient(rgba(70, 15, 0, 0.35), transparent 70%);
+    z-index: 2;
+    will-change: transform;
+  }
+
+  .si-pend-tagline {
+    position: absolute;
+    left: 0;
+    right: 0;
+    text-align: center;
+    z-index: 4;
+    color: #22130e;
+    font-size: 13px;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    line-height: 1.9;
     opacity: 0;
-    transition: opacity 0.55s ease;
+    transform: translateY(8px);
+    transition:
+      opacity 0.7s ease,
+      transform 0.7s ease;
+  }
+
+  .si-pend-tagline span {
+    font-weight: 500;
+    opacity: 0.55;
+    margin: 0 0.5em;
+  }
+
+  .site-intro-pendulum.settled .si-pend-tagline {
+    opacity: 1;
+    transform: none;
+  }
+
+  .si-pend-replay {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    z-index: 80;
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    padding: 10px 16px;
+    border-radius: 999px;
+    border: 0;
+    background: #fff6ee;
+    color: #22130e;
+    cursor: pointer;
+    pointer-events: auto;
   }
 
   .hero-bloom .wrap {
