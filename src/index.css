@@ -642,11 +642,13 @@
   /* Pendulum wipe intro */
   .site-intro-pendulum {
     background: #ec6a44;
+    transform: translate3d(0, 0, 0);
+    will-change: transform;
   }
 
   .site-intro-pendulum.reveal {
-    opacity: 0;
-    transition: opacity 0.55s ease;
+    transform: translate3d(0, -105%, 0);
+    transition: transform 0.62s cubic-bezier(0.22, 1, 0.36, 1);
     pointer-events: none;
   }
 

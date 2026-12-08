@@ -11,8 +11,10 @@ const LAYERS = [
 ] as const
 
 const PERIOD = 2.3
-const DAMP = 0.9
 const HOLD = 600
+/** Hold last line, then scroll intro up to hero. */
+const LAST_HOLD_MS = 200
+const EXIT_MS = 620
 
 type SiteIntroProps = {
   onHero: () => void
@@ -138,11 +140,14 @@ export function SiteIntro({ onHero, onDone, preview = false }: SiteIntroProps) {
       if (preview) return
       if (doneOnce.current) return
       doneOnce.current = true
+      // 0.2s after last line, scroll the intro panel up to reveal hero.
       window.setTimeout(() => {
+        window.scrollTo({ top: 0, left: 0, behavior: "auto" })
+        document.getElementById("hero")?.scrollIntoView({ behavior: "instant" as ScrollBehavior, block: "start" })
         setExiting(true)
         onHero()
-      }, 900)
-      window.setTimeout(() => onDone(), 1500)
+      }, LAST_HOLD_MS)
+      window.setTimeout(() => onDone(), LAST_HOLD_MS + EXIT_MS)
     }
 
     function tick(now: number) {
@@ -156,25 +161,18 @@ export function SiteIntro({ onHero, onDone, preview = false }: SiteIntroProps) {
 
       const wipes = layers.length - 1
       const wipeTime = (wipes * PERIOD) / 2
-      let A = AMP
-      let oldL = last
-      let newL = last
-      let right = true
 
-      if (t < wipeTime) {
-        const k = Math.floor(t / (PERIOD / 2))
-        oldL = layers[k]
-        newL = layers[k + 1]
-        right = k % 2 === 0
-      } else {
-        A = AMP * Math.exp(-(t - wipeTime) / DAMP)
-        if (A < 0.012) {
-          finish()
-          return
-        }
+      // Last line is fully in — hold briefly, then scroll up to hero.
+      if (t >= wipeTime) {
+        finish()
+        return
       }
 
-      const th = -A * Math.cos((2 * Math.PI * t) / PERIOD)
+      const k = Math.floor(t / (PERIOD / 2))
+      const oldL = layers[k]
+      const newL = layers[k + 1]
+      const right = k % 2 === 0
+      const th = -AMP * Math.cos((2 * Math.PI * t) / PERIOD)
       draw(th, oldL, newL, right)
       raf = requestAnimationFrame(tick)
     }

@@ -43,13 +43,17 @@ export function HomePage() {
   const [armed, setArmed] = useState(skipIntro)
   const [showIntro, setShowIntro] = useState(!skipIntro)
 
-  const startHero = useCallback(() => setArmed(true), [])
+  const startHero = useCallback(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" })
+    setArmed(true)
+  }, [])
   const finishIntro = useCallback(() => {
     try {
       sessionStorage.setItem(INTRO_KEY, "1")
     } catch {
       // Private mode still skips a replay for this visit via state.
     }
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" })
     setShowIntro(false)
   }, [])
 
