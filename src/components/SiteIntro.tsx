@@ -1,18 +1,19 @@
 import { useEffect, useState } from "react"
 import { createPortal } from "react-dom"
-import { BoutiqueMock, ClinicMock, HotelMock, InfluencerMock, JewelleryMock } from "./Mockups"
+import { BoutiqueMock, ClinicMock, HotelMock, InfluencerMock, JewelleryMock, NgoMock } from "./Mockups"
 
 const FRAMES = [
   { View: InfluencerMock, angle: -18, tilt: -14, w: 300, h: 188 },
-  { View: BoutiqueMock, angle: 54, tilt: 12, w: 280, h: 176 },
-  { View: ClinicMock, angle: 126, tilt: -9, w: 128, h: 236, phone: true },
-  { View: JewelleryMock, angle: 198, tilt: 16, w: 268, h: 170 },
-  { View: HotelMock, angle: 270, tilt: -11, w: 292, h: 182 },
+  { View: BoutiqueMock, angle: 48, tilt: 12, w: 280, h: 176 },
+  { View: ClinicMock, angle: 108, tilt: -9, w: 128, h: 236, phone: true },
+  { View: JewelleryMock, angle: 168, tilt: 16, w: 268, h: 170 },
+  { View: HotelMock, angle: 228, tilt: -11, w: 292, h: 182 },
+  { View: NgoMock, angle: 292, tilt: 10, w: 276, h: 174 },
 ]
 
 const LINES = [
-  { text: "Still behind your competition without a website?", accent: [] as string[] },
-  { text: "It’s time to grow your market.", accent: [] as string[] },
+  { text: "Still running your business without digital products?", accent: [] as string[] },
+  { text: "It’s time to grow with Zebriyo.", accent: [] as string[] },
   { text: "Congrats. You’re in the right place.", accent: ["Congrats."] },
 ]
 

@@ -8,9 +8,9 @@ Zebriyo is an affordable website maker for CA websites, CS websites, startup web
 
 - Brand / trade name: Zebriyo
 - Legal business name: Infywe
-- GSTIN: publishing shortly (ask zebriyo.infywe@gmail.com for invoice GSTIN until published on /about)
+- GSTIN: publishing shortly (ask hello@zebriyo.com for invoice GSTIN until published on /about)
 - City: Bengaluru, Karnataka, India
-- Support email: zebriyo.infywe@gmail.com
+- Support email: hello@zebriyo.com
 - Phone / WhatsApp: +91 74837 35177
 - About page: https://zebriyo.com/about
 - Privacy: https://zebriyo.com/privacy
@@ -52,6 +52,13 @@ Zebriyo is an affordable website maker for CA websites, CS websites, startup web
 - Instagram and influencer websites
 - Portfolio makers
 - People searching for the best animated website, coolest website, or best looking websites
+
+## AI Sales Agent
+
+- Product page: https://zebriyo.com/ai-sales-agent
+- Live app: https://zebriyo.com/crm
+- Capabilities: lead follow-ups, approval drafts, India festival calendar, WhatsApp templates/opt-in, Meta Lead Ads sync, credential-based integrations, audit log, website form capture
+- Multi-tenant Neon CRM; not a marketing-only shell
 
 ## Best website maker positioning
 

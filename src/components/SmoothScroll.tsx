@@ -6,6 +6,21 @@ let lenis: Lenis | null = null
 
 const HEADER_OFFSET = -80
 
+/** Pause Lenis so a custom section can own the first wheel / swipe. */
+export function stopSmoothScroll() {
+  lenis?.stop()
+}
+
+export function startSmoothScroll() {
+  if (typeof document !== "undefined" && document.body.classList.contains("site-intro-on")) return
+  lenis?.start()
+}
+
+export function pinScrollTop() {
+  lenis?.scrollTo(0, { immediate: true })
+  window.scrollTo({ top: 0, left: 0, behavior: "auto" })
+}
+
 export function scrollPage(target: number | HTMLElement, immediate = false, offset = 0) {
   const current = lenis?.scroll ?? window.scrollY
   const top =
@@ -25,17 +40,43 @@ export function scrollToId(id: string, immediate = false) {
   return true
 }
 
+const FOLLOW_MS = 2500
+
 export function scrollToHash(hash: string) {
-  const id = hash.replace(/^#/, "")
+  const id = hash.slice(hash.indexOf("#") + 1)
   if (!id) return () => {}
-  const jump = (immediate: boolean) => scrollToId(id, immediate)
-  jump(true)
-  const frame = window.requestAnimationFrame(() => jump(false))
-  const later = window.setTimeout(() => jump(false), 280)
-  return () => {
-    window.cancelAnimationFrame(frame)
-    window.clearTimeout(later)
+
+  // Hash links must override any temporary hero scroll lock
+  startSmoothScroll()
+
+  let active = true
+  const jump = () => {
+    if (!active) return
+    if (!document.getElementById(id)) return
+    scrollToId(id, true)
   }
+
+  // Sections above the target keep growing as images and fonts load; re-align until the user scrolls.
+  const observer = new ResizeObserver(jump)
+  const stop = () => {
+    if (!active) return
+    active = false
+    observer.disconnect()
+    window.cancelAnimationFrame(frame)
+    window.clearTimeout(timer)
+    window.removeEventListener("wheel", stop)
+    window.removeEventListener("touchstart", stop)
+    window.removeEventListener("keydown", stop)
+  }
+
+  jump()
+  const frame = window.requestAnimationFrame(jump)
+  observer.observe(document.body)
+  const timer = window.setTimeout(stop, FOLLOW_MS)
+  window.addEventListener("wheel", stop, { passive: true })
+  window.addEventListener("touchstart", stop, { passive: true })
+  window.addEventListener("keydown", stop)
+  return stop
 }
 
 export function SmoothScroll() {

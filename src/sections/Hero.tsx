@@ -1,9 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { motion, useReducedMotion } from "framer-motion"
 import { ArrowRight } from "lucide-react"
+import { useLocation } from "react-router-dom"
 import { Button } from "../components/Button"
 import { cn } from "../lib/cn"
 import { PREVIEW_EVENT } from "../lib/links"
+import { pinScrollTop, startSmoothScroll, stopSmoothScroll } from "../components/SmoothScroll"
+import { shatter } from "../lib/shatter"
+import { HeroProducts } from "./HeroProducts"
+
+function hashSkipsHeroGate(hash: string) {
+  const id = hash.startsWith("#") ? hash.slice(1) : hash
+  return Boolean(id) && id !== "hero"
+}
 
 const HOLD_MS = 2500
 const READ_MS = 5000
@@ -25,21 +34,6 @@ const WIPES = {
   slant: ["polygon(0 0, 0 0, -40% 100%, 0 100%)", "polygon(0 0, 140% 0, 100% 100%, -40% 100%)"],
 } as const
 
-const WEB_NODES: Array<[number, number]> = [
-  [5, 14], [12, 6], [20, 18], [8, 32], [16, 44], [6, 58], [14, 74], [26, 90],
-  [38, 8], [50, 16], [64, 7], [76, 14], [90, 18], [96, 36], [84, 48], [94, 62],
-  [82, 76], [70, 90], [92, 88], [48, 94], [36, 72], [30, 36], [62, 40], [72, 28],
-]
-
-const WEB_LINKS = [
-  [0, 1], [1, 2], [0, 3], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [4, 6], [2, 4],
-  [1, 8], [8, 9], [9, 10], [10, 11], [2, 8], [9, 11],
-  [11, 12], [12, 13], [13, 14], [14, 15], [15, 16], [16, 17], [16, 18], [17, 18], [11, 23], [23, 12], [23, 14],
-  [7, 20], [7, 19], [20, 19], [19, 17], [6, 20], [20, 4],
-  [21, 2], [21, 4], [21, 8], [21, 9], [22, 9], [22, 10], [22, 14], [22, 23], [21, 22],
-  [14, 22], [19, 16],
-]
-
 const SCENES: Array<{
   id: string
   label: string
@@ -51,92 +45,108 @@ const SCENES: Array<{
   ice?: string
   next?: string
   accent?: string
+  eyebrow?: string
   sub: string
   button: "primary" | "light"
   link: "secondary" | "night"
+  primaryCta?: { label: string; href: string }
+  secondaryCta?: { label: string; href: string }
+  showName?: boolean
   points?: Advantage[]
 }> = [
   {
     id: "preview",
-    label: "Preview",
+    label: "Products",
     theme: "hero-scene-cream",
-    hold: 3200,
+    hold: 7200,
     from: "right",
     enter: 1100,
-    title: "Your coolest website.",
-    ice: "coolest",
-    next: "business",
-    sub: "See your website in 24 hours.",
+    title: "Digital products that move you forward.",
+    ice: "forward",
+    next: "online",
+    eyebrow: "Zebriyo — digital products & technology",
+    sub: "From websites to intelligent sales automation. Discover what you can build with Zebriyo.",
     button: "primary",
     link: "secondary",
+    primaryCta: { label: "Explore our products", href: "/#products" },
+    secondaryCta: { label: "Open Workspace", href: "/workspace" },
+    showName: false,
   },
   {
     id: "simple",
-    label: "Simple",
+    label: "Websites",
     theme: "hero-scene-night",
     hold: HOLD_MS,
     from: "circle",
     enter: 1100,
-    title: "Without the hassle.",
-    accent: "hassle.",
-    sub: "One set of details. A preview the next day. No calls needed.",
+    title: "Your digital identity.",
+    accent: "identity.",
+    eyebrow: "Product — Websites",
+    sub: "Done-for-you sites for business and creators. Preview in 24 hours. Care from ₹1,999/month.",
     button: "light",
     link: "night",
+    primaryCta: { label: "Get My Preview", href: "/start" },
+    secondaryCta: { label: "Explore Our Work", href: "/work" },
+    showName: true,
   },
   {
     id: "care",
-    label: "Care",
+    label: "Sales AI",
     theme: "hero-scene-heat",
     hold: HOLD_MS,
     from: "slant",
     enter: 1100,
-    title: "From ₹1,999/month.",
-    sub: "Care for the site you already have. A new site still starts as a one-day preview.",
+    title: "Your intelligent sales assistant.",
+    eyebrow: "Product — AI Sales Agent",
+    sub: "Lead management, AI follow-ups, and reply detection — a virtual sales executive that works 24/7.",
     button: "primary",
     link: "night",
+    primaryCta: { label: "See AI Sales Agent", href: "/ai-sales-agent" },
+    secondaryCta: { label: "See Workspace", href: "/workspace" },
+    showName: false,
   },
   {
     id: "identity",
-    label: "Identity",
+    label: "Presence",
     theme: "hero-scene-cream",
     hold: READ_MS,
     from: "up",
     enter: 1100,
-    title: "What a website does.",
-    sub: "How you show up before anyone calls.",
+    title: "What Zebriyo builds.",
+    sub: "Products that help you show up and sell.",
     button: "primary",
     link: "secondary",
     points: [
       {
         n: "01",
-        label: "Brand identity",
-        title: "Stronger Branding",
-        line: "Make your first impression unforgettable.",
-        text: "Give your business a distinctive identity, a professional presence and a look customers remember.",
+        label: "Websites",
+        title: "Digital identity",
+        line: "A site that looks as good as the work you do.",
+        text: "Business, Instagram, influencer, and portfolio websites — preview in a day, care that keeps them sharp.",
         wide: true,
       },
       {
         n: "02",
-        label: "Global reach",
-        title: "Reach More Customers",
-        line: "Be where your next customer is looking.",
-        text: "Help people discover your business online, beyond your existing network and local reach.",
+        label: "Sales AI",
+        title: "AI Sales Agent",
+        line: "Follow-ups that never sleep.",
+        text: "Upload leads, run sequences, and let AI draft personalised messages your team can approve or send.",
         wide: false,
       },
       {
         n: "03",
-        label: "24/7 presence",
-        title: "Always Open",
-        line: "Your business doesn’t clock out.",
-        text: "Let potential customers explore your services, view your work and find your contact details anytime.",
+        label: "Workspace",
+        title: "One login",
+        line: "Switch products without juggling tools.",
+        text: "Zebriyo Workspace holds subscriptions and opens each product dashboard on its own.",
         wide: false,
       },
       {
         n: "04",
-        label: "Customer trust",
-        title: "Build Trust",
-        line: "Look as good as the work you do.",
-        text: "Showcase testimonials, projects, credentials and your story to help customers feel confident choosing you.",
+        label: "Automation",
+        title: "Business systems",
+        line: "From first click to closed deal.",
+        text: "Websites capture interest. AI Sales Agent nurtures it. Shared platform services keep tenants isolated and auditable.",
         wide: true,
       },
     ],
@@ -148,41 +158,41 @@ const SCENES: Array<{
     hold: READ_MS,
     from: "down",
     enter: 1100,
-    title: "What it keeps doing.",
-    sub: "How the site keeps working after the first look.",
+    title: "What keeps working.",
+    sub: "After launch — presence, pipeline, and follow-through.",
     button: "light",
     link: "night",
     points: [
       {
         n: "05",
-        label: "New enquiries",
-        title: "Get More Enquiries",
-        line: "Turn curiosity into conversations.",
-        text: "Make it easy for interested customers to call, message on WhatsApp, request a quote or book a service.",
+        label: "Enquiries",
+        title: "More conversations",
+        line: "Turn visits into WhatsApp and email leads.",
+        text: "Clear CTAs on your site, then sequences that keep warm prospects moving.",
         wide: false,
       },
       {
         n: "06",
-        label: "Online discovery",
-        title: "Get Discovered on Google",
-        line: "Show up when people search for what you do.",
-        text: "Build a search-friendly online presence so potential customers can find relevant information about your business.",
+        label: "Follow-ups",
+        title: "Never go quiet",
+        line: "AI drafts the next message from real context.",
+        text: "No invented promises — only lead history, your knowledge base, and the stage you’re in.",
         wide: true,
       },
       {
         n: "07",
-        label: "Your work, online",
-        title: "Showcase Your Work",
-        line: "Let your work speak before you do.",
-        text: "Display your portfolio, products, services and previous projects in one beautiful, easy-to-explore place.",
+        label: "Pipeline",
+        title: "Sales visibility",
+        line: "See who is ready, waiting, or cold.",
+        text: "Stages, replies, and meetings in one product dashboard — not buried in a shared inbox.",
         wide: true,
       },
       {
         n: "08",
-        label: "Room to grow",
-        title: "Ready to Scale",
-        line: "Build a foundation for what’s next.",
-        text: "Create room to expand your services, attract new audiences and introduce new offerings as your business grows.",
+        label: "Scale",
+        title: "Room to grow",
+        line: "Add products as your business needs them.",
+        text: "Start with a website, activate AI Sales Agent, then expand into WhatsApp and analytics without rebuilding.",
         wide: false,
       },
     ],
@@ -302,33 +312,41 @@ function AdvantageSpread({ scene, run }: { scene: (typeof SCENES)[number]; run: 
   )
 }
 
-function SceneWeb() {
-  return (
-    <div className="hero-net absolute inset-0" aria-hidden="true">
-      <svg className="hero-web" viewBox="0 0 100 100" preserveAspectRatio="none">
-        {WEB_LINKS.map(([from, to]) => {
-          const [x1, y1] = WEB_NODES[from]
-          const [x2, y2] = WEB_NODES[to]
-          return <line key={`${from}-${to}`} className="hero-web-line" x1={x1} y1={y1} x2={x2} y2={y2} />
-        })}
-      </svg>
-      {WEB_NODES.map(([x, y]) => (
-        <span key={`${x}-${y}`} className="hero-node" style={{ left: `${x}%`, top: `${y}%` }} />
-      ))}
-    </div>
-  )
-}
-
 export function Hero({ hold = false, embed = false }: { hold?: boolean; embed?: boolean }) {
   const reduce = useReducedMotion()
+  const { hash } = useLocation()
   const fromIntro = useRef(embed || introRequested()).current
   const sceneRefs = useRef<Array<HTMLElement | null>>([])
   const settledRef = useRef(0)
+  const shownRef = useRef(0)
+  const touchY = useRef<number | null>(null)
   const [play, setPlay] = useState(false)
   const [business, setBusiness] = useState("")
   const [paused, setPaused] = useState(false)
   const [shown, setShown] = useState(0)
   const [settled, setSettled] = useState(0)
+  // After slide 2 lands once, never pin the page again (carousel loops used to yank scroll back to hero)
+  // Deep links like /#pricing must skip the gate or pinScrollTop fights the hash scroll
+  const [gateDone, setGateDone] = useState(() => hashSkipsHeroGate(typeof window !== "undefined" ? window.location.hash : ""))
+
+  const skipGate = gateDone || hashSkipsHeroGate(hash)
+  const pageLocked = !skipGate && (shown === 0 || (shown === 1 && settled < 1))
+
+  useEffect(() => {
+    if (hashSkipsHeroGate(hash)) {
+      setGateDone(true)
+      startSmoothScroll()
+    }
+  }, [hash])
+
+  useEffect(() => {
+    shownRef.current = shown
+  }, [shown])
+
+  useEffect(() => {
+    settledRef.current = settled
+    if (settled >= 1) setGateDone(true)
+  }, [settled])
 
   useEffect(() => {
     if (reduce) {
@@ -360,6 +378,12 @@ export function Hero({ hold = false, embed = false }: { hold?: boolean; embed?: 
       settledRef.current = shown
       setSettled(shown)
       return
+    }
+    if (settledRef.current === 0 && shown === 1) {
+      return shatter(prev, next, () => {
+        settledRef.current = shown
+        setSettled(shown)
+      })
     }
     let dropped = false
     const wipe = WIPES[SCENES[shown].from]
@@ -401,6 +425,7 @@ export function Hero({ hold = false, embed = false }: { hold?: boolean; embed?: 
   useEffect(() => {
     const onPreview = () => {
       settledRef.current = 0
+      setGateDone(false)
       setShown(0)
       setSettled(0)
       setPaused(false)
@@ -415,16 +440,84 @@ export function Hero({ hold = false, embed = false }: { hold?: boolean; embed?: 
     return () => window.removeEventListener(PREVIEW_EVENT, onPreview)
   }, [hold, reduce])
 
+  // First visit only: lock page until slide 2 settles. After that, carousel must not yank scroll.
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
+    function goToSlide2() {
+      if (skipGate || shownRef.current !== 0) return false
+      stopSmoothScroll()
+      pinScrollTop()
+      setShown(1)
+      return true
+    }
+
+    function onKey(event: KeyboardEvent) {
       const target = event.target
       if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return
-      if (event.key === "ArrowRight") setShown((current) => (current + 1) % SCENES.length)
-      if (event.key === "ArrowLeft") setShown((current) => (current - 1 + SCENES.length) % SCENES.length)
+      if (event.key === "ArrowRight") {
+        if (!skipGate && shownRef.current === 0) {
+          event.preventDefault()
+          goToSlide2()
+          return
+        }
+        setShown((current) => (current + 1) % SCENES.length)
+      }
+      if (event.key === "ArrowLeft") {
+        if (pageLocked) {
+          event.preventDefault()
+          return
+        }
+        setShown((current) => (current - 1 + SCENES.length) % SCENES.length)
+      }
+      if (event.key === "ArrowDown" || event.key === "PageDown" || event.key === " ") {
+        if (!pageLocked) return
+        event.preventDefault()
+        pinScrollTop()
+        if (shownRef.current === 0) goToSlide2()
+      }
     }
+
+    function onWheel(event: WheelEvent) {
+      if (!pageLocked) return
+      event.preventDefault()
+      pinScrollTop()
+      if (shownRef.current === 0 && event.deltaY > 4) goToSlide2()
+    }
+
+    function onTouchStart(event: TouchEvent) {
+      touchY.current = event.touches[0]?.clientY ?? null
+    }
+
+    function onTouchMove(event: TouchEvent) {
+      if (!pageLocked || touchY.current == null) return
+      const y = event.touches[0]?.clientY
+      if (y == null) return
+      event.preventDefault()
+      pinScrollTop()
+      if (shownRef.current === 0 && touchY.current - y > 24) {
+        touchY.current = null
+        goToSlide2()
+      }
+    }
+
+    if (pageLocked) {
+      stopSmoothScroll()
+      pinScrollTop()
+    } else {
+      startSmoothScroll()
+    }
+
     window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  }, [])
+    window.addEventListener("wheel", onWheel, { passive: false, capture: true })
+    window.addEventListener("touchstart", onTouchStart, { passive: true, capture: true })
+    window.addEventListener("touchmove", onTouchMove, { passive: false, capture: true })
+    return () => {
+      window.removeEventListener("keydown", onKey)
+      window.removeEventListener("wheel", onWheel, true)
+      window.removeEventListener("touchstart", onTouchStart, true)
+      window.removeEventListener("touchmove", onTouchMove, true)
+      if (pageLocked) startSmoothScroll()
+    }
+  }, [pageLocked, skipGate])
 
   const previewHref = business.trim() ? `/start?name=${encodeURIComponent(business.trim())}` : "/start"
 
@@ -444,48 +537,87 @@ export function Hero({ hold = false, embed = false }: { hold?: boolean; embed?: 
             aria-hidden={index !== shown}
           >
             <div className="hero-scene-art" aria-hidden="true">
-              <div className={cn("hero-scene-drift", scene.points && "is-still")}>
-                {scene.id === "preview" ? <SceneWeb /> : null}
+              <div className={cn("hero-scene-drift", (scene.points || scene.id === "preview") && "is-still")}>
+                {scene.id === "preview" ? (
+                  <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_78%_45%,rgba(240,68,32,0.09),transparent_45%),radial-gradient(ellipse_at_10%_90%,rgba(16,19,27,0.05),transparent_45%)]" />
+                ) : null}
                 {scene.id === "simple" || scene.id === "care" ? <div className="hero-scene-mark" /> : null}
               </div>
             </div>
             {scene.points ? <AdvantageSpread scene={scene} run={index === shown || index === settled} /> : null}
-            {scene.points ? null : <div className="hero-scene-copy">
+            {scene.id === "preview" ? (
+              <HeroProducts run={(play || Boolean(reduce)) && (index === shown || index === settled)} previewHref={previewHref} />
+            ) : null}
+            {scene.points || scene.id === "preview" ? null : <div className="hero-scene-copy">
               <div className="wrap">
-                {scene.id === "preview" ? (
+                {scene.eyebrow ? (
                   <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-ink-soft">
                     <span className="mr-2 inline-block size-1.5 translate-y-[-1px] rounded-full bg-[#F04420]" aria-hidden="true" />
-                    Zebriyo — websites for creators, startups & businesses
+                    {scene.eyebrow.includes(" — ") ? (
+                      <>
+                        {scene.eyebrow.split(" — ")[0]} —{" "}
+                        <span
+                          className={cn(
+                            "rounded-sm px-1.5 py-0.5 tracking-[0.14em]",
+                            scene.theme === "hero-scene-night"
+                              ? "bg-[#F04420] text-white"
+                              : scene.theme === "hero-scene-heat"
+                                ? "bg-white/20 text-white"
+                                : "bg-[#F04420]/12 text-[#F04420]",
+                          )}
+                        >
+                          {scene.eyebrow.split(" — ")[1]}
+                        </span>
+                      </>
+                    ) : (
+                      scene.eyebrow
+                    )}
                   </p>
                 ) : null}
                 {scene.ice ? (
-                  <h1 className="mt-4 max-w-[16ch] font-serif text-[clamp(2.5rem,7vw,5.5rem)] leading-[0.92] tracking-[-0.035em]">
+                  <h1 className="mt-4 max-w-[18ch] font-serif text-[clamp(2.5rem,7vw,5.5rem)] leading-[0.92] tracking-[-0.035em]">
                     <MaskLine text={scene.title} ice={scene.ice} next={scene.next} />
                   </h1>
                 ) : (
                   <WipeTitle text={scene.title} accent={scene.accent} />
                 )}
-                <p className="hero-scene-rise mt-5 max-w-[34ch] text-lg leading-snug sm:text-xl">{scene.sub}</p>
-                <label className="hero-scene-rise late mt-6 block max-w-sm">
-                  <span className="text-sm opacity-80">Your business or creator name</span>
-                  <input
-                    value={business}
-                    onChange={(event) => setBusiness(event.target.value)}
-                    onFocus={() => setPaused(true)}
-                    onBlur={() => setPaused(false)}
-                    placeholder="Enter name here"
-                    maxLength={32}
-                    autoComplete="organization"
-                    className="mt-1.5 w-full rounded-xl border border-black/10 bg-white px-3.5 py-2.5 text-base text-[#10131B] outline-none placeholder:text-[#5c574e]/70 focus-visible:border-[#10131B]"
-                  />
-                </label>
+                <p className="hero-scene-rise mt-5 max-w-[38ch] text-lg leading-snug sm:text-xl">{scene.sub}</p>
+                {scene.showName ? (
+                  <label className="hero-scene-rise late mt-6 block max-w-sm">
+                    <span className="text-sm opacity-80">Your business or creator name</span>
+                    <input
+                      value={business}
+                      onChange={(event) => setBusiness(event.target.value)}
+                      onFocus={() => setPaused(true)}
+                      onBlur={() => setPaused(false)}
+                      placeholder="Enter name here"
+                      maxLength={32}
+                      autoComplete="organization"
+                      className="mt-1.5 w-full rounded-xl border border-black/10 bg-white px-3.5 py-2.5 text-base text-[#10131B] outline-none placeholder:text-[#5c574e]/70 focus-visible:border-[#10131B]"
+                    />
+                  </label>
+                ) : null}
                 <div className="hero-scene-rise late mt-6 flex flex-col gap-3 sm:flex-row">
-                  <Button href={previewHref} variant={scene.button} jelly className="w-full sm:w-auto">
-                    Get My Preview
+                  <Button
+                    href={
+                      scene.showName && scene.primaryCta?.href === "/start"
+                        ? previewHref
+                        : scene.primaryCta?.href || previewHref
+                    }
+                    variant={scene.button}
+                    jelly
+                    className="w-full sm:w-auto"
+                  >
+                    {scene.primaryCta?.label || "Get My Preview"}
                     <ArrowRight className="size-4" aria-hidden="true" />
                   </Button>
-                  <Button href="/work" variant={scene.link} pill className="w-full sm:w-auto">
-                    Explore Our Work
+                  <Button
+                    href={scene.secondaryCta?.href || "/work"}
+                    variant={scene.link}
+                    pill
+                    className="w-full sm:w-auto"
+                  >
+                    {scene.secondaryCta?.label || "Explore Our Work"}
                   </Button>
                 </div>
               </div>

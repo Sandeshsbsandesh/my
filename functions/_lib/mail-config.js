@@ -1,12 +1,12 @@
-// TO is the inbox. FROM must be a verified SES identity in ap-south-1, not the Gmail.
+// TO is the inbox. FROM must be a verified sender identity for this SMTP account.
 export const MAIL = {
-  host: "email-smtp.ap-south-1.amazonaws.com",
+  host: "qkf4u3n8bmsa.jd2m.mail-manager-smtp.amazonaws.com",
   port: 587,
-  user: "AKIATAGTNP7AMUSEWUH4",
-  pass: "BAuIBOIOGbAfh5ejqKg9ch8xp8tI9mzYFG+X76bKC8bN",
+  user: "inp-gvhapnrfc6ouq4p7aupebeiy",
+  pass: "Resolve@321",
   to: "sandesh@resolveindia.com",
   fromName: "Zebriyo",
-  fromEmail: "sandesh@resolveindia.com",
+  fromEmail: "hello@zebriyo.com",
 }
 
 const MAX = {
@@ -92,7 +92,7 @@ export function mailSubject(draft) {
 export function mailError(error) {
   const text = String(error?.message || error || "")
   if (text.includes("not verified") || text.includes("Email address is not verified")) {
-    return `Amazon SES has not verified the From address (${MAIL.fromEmail}) in ap-south-1. The To inbox does not need verification.`
+    return `SMTP has not verified the From address (${MAIL.fromEmail}). The To inbox does not need verification.`
   }
   return "Could not send right now. Try again."
 }

@@ -161,9 +161,10 @@ function ThankYouContinue() {
       <section className="overflow-hidden rounded-lg border border-line bg-white shadow-[0_1px_2px_rgba(20,22,28,0.04)]">
         <div className="border-b border-line px-5 py-5 sm:px-6">
           <p className="text-xs font-medium uppercase tracking-[0.16em] text-accent">Work with us again</p>
-          <h2 className="mt-2 font-serif text-xl leading-tight text-ink sm:text-2xl">Pricing plans</h2>
+          <h2 className="mt-2 font-serif text-xl leading-tight text-ink sm:text-2xl">Website pricing</h2>
           <p className="mt-2 text-sm text-ink-soft">
-            Fixed scope. Fixed price. Starts from ₹1,999/month for care, or a one-time build from ₹9,999.
+            Fixed scope. Fixed price for websites — care from ₹1,999/month, or a one-time build from ₹9,999. AI
+            Sales Agent is priced separately as a monthly product.
           </p>
         </div>
         <div className="divide-y divide-line">
@@ -606,8 +607,8 @@ export function FeedbackPage() {
                 <span className="text-[0.95rem] leading-snug text-ink">
                   Yes — Zebriyo (Infywe) may use my feedback as a public testimonial on the website and marketing
                   materials. I can email{" "}
-                  <a className="underline decoration-line underline-offset-2" href="mailto:zebriyo.infywe@gmail.com">
-                    zebriyo.infywe@gmail.com
+                  <a className="underline decoration-line underline-offset-2" href="mailto:hello@zebriyo.com">
+                    hello@zebriyo.com
                   </a>{" "}
                   anytime to ask for removal.
                 </span>

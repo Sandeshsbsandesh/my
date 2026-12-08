@@ -19,7 +19,7 @@ export function WorkPage() {
   const title = extra?.title ?? "Zebriyo | Instagram, Business & Portfolio Website Examples"
   const description =
     extra?.description ??
-    "Sample business websites, Instagram websites, influencer websites, boutique, clinic, hotel, and portfolio layouts from Zebriyo. Placeholder examples, not client projects."
+    "Sample business websites, Instagram websites, influencer websites, boutique, clinic, hotel, NGO, and portfolio layouts from Zebriyo. Placeholder examples, not client projects."
   const path = opened ? `/work?preview=${opened.id}` : "/work"
 
   useEffect(() => {

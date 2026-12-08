@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import { ChevronLeft, ChevronRight, Eye } from "lucide-react"
-import { BoutiqueMock, ClinicMock, HotelMock, InfluencerMock, JewelleryMock } from "./Mockups"
+import { BoutiqueMock, ClinicMock, HotelMock, InfluencerMock, JewelleryMock, NgoMock } from "./Mockups"
 import { cn } from "../lib/cn"
 
 type Card = { value: string; label: string; delta?: string; chart?: boolean }
@@ -56,6 +56,14 @@ const slides: {
     view: HotelMock,
     top: { value: "King", label: "Tonight" },
     bottom: { value: "Breakfast", label: "Until 10" },
+  },
+  {
+    id: "ngo",
+    label: "NGO",
+    url: "thefoundation.org",
+    view: NgoMock,
+    top: { value: "Donate", label: "Support a student" },
+    bottom: { value: "Education", label: "Fees · books · kits" },
   },
 ]
 

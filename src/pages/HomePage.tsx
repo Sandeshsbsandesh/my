@@ -3,16 +3,14 @@ import { useReducedMotion } from "framer-motion"
 import { SiteIntro } from "../components/SiteIntro"
 import { Seo } from "../components/Seo"
 import { homeJsonLd, HOME_DESCRIPTION, HOME_TITLE } from "../data/seo"
-import { Closing } from "../sections/Closing"
+import { Contact } from "../sections/Contact"
 import { Faq } from "../sections/Faq"
 import { Hero } from "../sections/Hero"
-import { PreviewRibbon } from "../sections/PreviewRibbon"
-import { Audiences } from "../sections/Audiences"
-import { Offerings } from "../sections/Offerings"
+import { HowItWorks } from "../sections/HowItWorks"
+import { NightShift } from "../sections/NightShift"
 import { Pricing } from "../sections/Pricing"
-import { Process } from "../sections/Process"
-import { Promises } from "../sections/Promises"
-import { Prototype } from "../sections/Prototype"
+import { Products } from "../sections/Products"
+import { Websites } from "../sections/Websites"
 
 const INTRO_KEY = "zebriyo.intro.seen"
 
@@ -74,15 +72,13 @@ export function HomePage() {
       <Seo title={HOME_TITLE} description={HOME_DESCRIPTION} path="/" jsonLd={jsonLd} />
       <Hero hold={!embedded && !armed} embed={embedded} />
       {showIntro && !reduce ? <SiteIntro onHero={startHero} onDone={finishIntro} /> : null}
-      <PreviewRibbon />
-      <Audiences />
-      <Promises />
-      <Prototype />
-      <Offerings />
-      <Process />
+      <Products />
+      <NightShift />
+      <Websites />
+      <HowItWorks />
       <Pricing />
       <Faq />
-      <Closing />
+      <Contact />
     </>
   )
 }

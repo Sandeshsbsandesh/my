@@ -338,6 +338,73 @@ export function JewelleryMock({ name }: { name?: string } = {}) {
   )
 }
 
+export function NgoMock({ name }: { name?: string } = {}) {
+  const title = name?.trim() || "The foundation"
+  return (
+    <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-[#0f4c5c] text-white" aria-hidden="true">
+      <img
+        src={publicUrl("ngo-children.jpg")}
+        alt=""
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[50%_35%]"
+      />
+      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,rgba(15,76,92,0.88)_0_42%,rgba(15,76,92,0.55)_68%,rgba(22,58,69,0.72)_100%),radial-gradient(ellipse_at_78%_28%,rgba(212,160,56,0.22),transparent_42%)]" />
+
+      <div className="relative z-[1] flex items-center justify-between gap-2 px-3.5 pt-2.5">
+        <span className="block max-w-[9rem] truncate font-serif text-[15px] italic leading-none">{title}</span>
+        <span className="hidden items-center gap-2.5 text-[9px] font-medium text-white/85 lg:flex">
+          <span>About</span>
+          <span>Our work</span>
+          <span>Support</span>
+        </span>
+        <span className="rounded-full bg-[#d4a038] px-2 py-1 text-[8px] font-semibold text-[#14161c]">Donate now</span>
+      </div>
+
+      <div className="relative z-[1] grid min-h-0 flex-1 grid-cols-[1.15fr_0.85fr] gap-2 px-3.5 pb-2.5 pt-2">
+        <div className="min-w-0">
+          <p className="text-[8px] font-semibold tracking-[0.16em] text-white/75">NGO · YOUR CITY</p>
+          <p className="mt-1.5 font-serif text-[1.15rem] leading-[0.94] tracking-[-0.03em] lg:text-[1.45rem]">
+            Empowering lives.
+            <span className="block italic">Educating futures.</span>
+          </p>
+          <p className="mt-1.5 max-w-[28ch] text-[9px] leading-snug text-white/75">
+            Education for children, skills for women, and a greener place to grow.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-1">
+            {["Education", "Skills", "Environment"].map((tag) => (
+              <span key={tag} className="rounded-full border border-white/25 bg-white/10 px-1.5 py-0.5 text-[7.5px] font-medium">
+                {tag}
+              </span>
+            ))}
+          </div>
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex rounded-full bg-[#c0392b] px-2.5 py-1.5 text-[9px] font-semibold text-white">
+              Donate now
+            </span>
+            <span className="inline-flex rounded-full border border-white/35 px-2.5 py-1.5 text-[9px] font-medium text-white">
+              Who we are
+            </span>
+          </div>
+        </div>
+
+        <div className="relative min-w-0">
+          <div className="absolute right-0 top-1 z-10 w-[7.5rem] -rotate-2 rounded-xl bg-white px-2.5 py-2 text-[#0f4c5c] shadow-[0_12px_24px_-16px_rgba(8,30,36,0.55)]">
+            <span className="block text-[7.5px] font-semibold uppercase tracking-[0.12em] text-[#0f4c5c]/55">This month</span>
+            <span className="mt-0.5 block font-serif text-[1.15rem] leading-none">₹2.4L</span>
+            <span className="mt-0.5 block text-[8px] text-[#0f4c5c]/65">raised for fees</span>
+          </div>
+          <div className="absolute bottom-1 left-0 z-10 w-[7.75rem] rotate-2 rounded-xl border border-white/20 bg-[#0b3a46]/90 px-2.5 py-2 backdrop-blur-sm">
+            <span className="block text-[7.5px] font-semibold uppercase tracking-[0.12em] text-white/55">Support</span>
+            <span className="mt-1 block text-[10px] font-medium leading-tight">School fees · books · uniforms</span>
+            <span className="mt-1.5 inline-flex rounded-md bg-[#d4a038] px-2 py-1 text-[8px] font-semibold text-[#14161c]">
+              Donate now
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function HotelMock({ name }: { name?: string } = {}) {
   const title = name?.trim() || "The hotel"
   return (

@@ -38,9 +38,9 @@ export const SEO_KEYWORDS = [
   "portfolio maker",
 ]
 
-export const HOME_TITLE = "Zebriyo | Best Affordable Website Maker in India for Business & Creators"
+export const HOME_TITLE = "Zebriyo | Digital Products, Websites & AI Sales Agent"
 export const HOME_DESCRIPTION =
-  "Zebriyo is an affordable website maker in India for business, Instagram, influencer, and portfolio websites. Done-for-you preview in 24 hours. Care from ₹1,999/month. Bengaluru (Infywe)."
+  "Zebriyo builds digital products and technology — affordable websites, AI Sales Agent, and business automation. Done-for-you website preview in 24 hours. Care from ₹1,999/month. Bengaluru (Infywe)."
 
 export const audiences = [
   {
@@ -116,6 +116,7 @@ export const sectors = [
     id: "ngo",
     title: "NGO websites",
     text: "Mission, donate, volunteer.",
+    href: "/work?preview=ngo",
   },
   {
     id: "school",
@@ -155,6 +156,11 @@ export const previewSeo: Record<string, { title: string; description: string }> 
   hotel: {
     title: "Zebriyo | Hotel Website Sample",
     description: "Sample hotel website with book now. An example business website layout from Zebriyo, not a client project.",
+  },
+  ngo: {
+    title: "Zebriyo | NGO Website Sample",
+    description:
+      "Sample NGO website with Donate now, causes, and support paths. An example charity layout from Zebriyo, not a client project.",
   },
 }
 

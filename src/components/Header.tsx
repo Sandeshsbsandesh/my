@@ -16,6 +16,7 @@ export function Header() {
   const reduce = useReducedMotion()
   const { pathname, hash } = useLocation()
   const [atHero, setAtHero] = useState(pathname === "/")
+  const overVideo = pathname === "/ai-sales-agent" && !scrolled && !open
   const items = atHero ? nav : [{ label: "Home", href: "/#hero" }, ...nav]
 
   function onHome() {
@@ -82,13 +83,17 @@ export function Header() {
   return (
     <header
       className={cn(
-        "sticky top-0 z-40 border-b bg-paper transition-shadow duration-300",
-        scrolled ? "border-line shadow-[0_10px_30px_-24px_rgba(20,22,28,0.55)]" : "border-transparent shadow-none",
+        "sticky top-0 z-40 border-b transition-[background-color,border-color,box-shadow,color] duration-300",
+        overVideo
+          ? "border-transparent bg-transparent text-paper shadow-none"
+          : scrolled
+            ? "border-line bg-paper text-ink shadow-[0_10px_30px_-24px_rgba(20,22,28,0.55)]"
+            : "border-transparent bg-paper text-ink shadow-none",
       )}
     >
       <div className="wrap flex h-16 items-center justify-between gap-4">
         <Link to="/" aria-label="Zebriyo, home">
-          <Logo />
+          <Logo className={overVideo ? "brightness-0 invert" : undefined} />
         </Link>
         <nav className="hidden items-center gap-7 lg:flex" aria-label="Primary">
           {items.map((item) => (
@@ -96,8 +101,10 @@ export function Header() {
               key={item.href}
               to={toHref(item.href, pathname)}
               className={cn(
-                "link-draw text-sm text-ink-soft hover:text-ink",
-                navCurrent(item.href, pathname, hash) && "text-ink",
+                "link-draw text-sm",
+                overVideo
+                  ? cn("text-paper/70 hover:text-paper", navCurrent(item.href, pathname, hash) && "text-paper")
+                  : cn("text-ink-soft hover:text-ink", navCurrent(item.href, pathname, hash) && "text-ink"),
               )}
               aria-current={navCurrent(item.href, pathname, hash) ? "page" : undefined}
               onClick={() => onItem(item.href)}
@@ -107,14 +114,24 @@ export function Header() {
           ))}
         </nav>
         <div className="flex items-center gap-2">
-          <Button href="/start" jelly className="px-3 sm:px-5">
-            <span className="sm:hidden">Start</span>
-            <span className="hidden sm:inline">Get My Preview</span>
+          <Button
+            href="/workspace"
+            variant={overVideo ? "night" : "secondary"}
+            className="hidden px-3 lg:inline-flex sm:px-4"
+          >
+            Workspace
+          </Button>
+          <Button href="/start" jelly variant={overVideo ? "light" : "primary"} className="px-3 sm:px-5">
+            <span className="sm:hidden">Preview</span>
+            <span className="hidden sm:inline">Get a free preview</span>
             <ArrowRight className="hidden size-4 sm:block" aria-hidden="true" />
           </Button>
           <button
             type="button"
-            className="grid size-10 cursor-pointer place-items-center lg:hidden"
+            className={cn(
+              "grid size-10 cursor-pointer place-items-center lg:hidden",
+              overVideo && "text-paper",
+            )}
             aria-expanded={open}
             aria-label={open ? "Close menu" : "Open menu"}
             onClick={() => setOpen((value) => !value)}
@@ -165,7 +182,10 @@ export function Header() {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: reduce ? 0 : 0.4, delay: reduce ? 0 : 0.32, ease: EASE }}
               >
-                <Button href="/start" jelly className="mt-8 w-full" onClick={() => setOpen(false)}>
+                <Button href="/workspace" variant="secondary" className="mt-8 w-full" onClick={() => setOpen(false)}>
+                  Workspace
+                </Button>
+                <Button href="/start" jelly className="mt-3 w-full" onClick={() => setOpen(false)}>
                   Get My Preview
                 </Button>
               </motion.div>

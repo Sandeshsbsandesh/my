@@ -20,7 +20,7 @@ export const site = {
   /**
    * Public support inbox shown on the site and in mailto links.
    */
-  email: "zebriyo.infywe@gmail.com",
+  email: "hello@zebriyo.com",
   /**
    * Country code + number, digits only. Example: "919876543210".
    * Leave empty to hide the WhatsApp link.
@@ -29,8 +29,62 @@ export const site = {
   /** Local digits only (no country code) for tel: links and display. */
   phone: "7483735177",
   description:
-    "Affordable website maker for business websites, Instagram websites, influencer websites, and portfolios.",
+    "Digital products and technology from Zebriyo — websites, AI sales automation, and business tools that move companies forward.",
 }
+
+/** Public products under the Zebriyo parent brand. */
+export const products = [
+  {
+    id: "websites",
+    name: "Websites",
+    tagline: "Your digital identity.",
+    summary: "Done-for-you builds with fixed scope and fixed price — preview in 24 hours, care from ₹1,999/month.",
+    href: "/#make",
+    cta: "Learn more",
+    workspaceHref: "/workspace#website",
+    status: "active" as const,
+    tone: "plain" as const,
+    facts: [
+      { label: "Preview", value: "In 24 hours" },
+      { label: "Pricing", value: "Fixed scope, fixed price" },
+      { label: "Care", value: "From ₹1,999 a month" },
+    ],
+    metrics: ["Website visits", "Enquiries", "Content", "Orders"],
+  },
+  {
+    id: "ai-sales-agent",
+    name: "AI Sales Agent",
+    tagline: "Your intelligent sales assistant.",
+    summary: "A monthly product desk — leads, approvals, WhatsApp, Meta Lead Ads, calendar, and audit.",
+    href: "/ai-sales-agent",
+    cta: "Open the agent",
+    workspaceHref: "/crm",
+    status: "active" as const,
+    tone: "panel" as const,
+    facts: [
+      { label: "Leads", value: "Imported and tracked" },
+      { label: "Approvals", value: "You review every draft" },
+      { label: "Channels", value: "WhatsApp, Meta Lead Ads" },
+      { label: "Control", value: "Calendar and audit log" },
+    ],
+    metrics: ["Leads", "Follow-ups", "AI messages", "Conversions"],
+  },
+]
+
+export const services = [
+  {
+    title: "Website design & care",
+    text: "New sites, revamps, and monthly care so your digital identity stays sharp.",
+  },
+  {
+    title: "Business automation",
+    text: "Sales follow-ups, lead workflows, and AI messaging wired to how your team sells.",
+  },
+  {
+    title: "Product onboarding",
+    text: "We set up Zebriyo products for your organisation — branding, users, and first workflows.",
+  },
+]
 
 export function phoneDisplay() {
   const digits = site.phone.replace(/\D/g, "")
@@ -59,32 +113,34 @@ export const legalLinks = [
 ]
 
 export const nav = [
-  { label: "Work", href: "/work" },
-  { label: "Process", href: "/#process" },
+  { label: "Websites", href: "/#make" },
+  { label: "AI Sales Agent", href: "/ai-sales-agent" },
   { label: "Pricing", href: "/#pricing" },
-  { label: "FAQ", href: "/#faq" },
+  { label: "Contact", href: "/#contact" },
 ]
 
 export const footerNav = [
+  { label: "Products", href: "/#products" },
+  { label: "How it works", href: "/#process" },
   { label: "Work", href: "/work" },
-  { label: "Who it’s for", href: "/#make" },
-  { label: "The first 24 hours", href: "/#prototype" },
-  { label: "Process", href: "/#process" },
-  { label: "Pricing", href: "/#pricing" },
+  { label: "About", href: "/about" },
+  { label: "Contact", href: "/#contact" },
+  { label: "Workspace", href: "/workspace" },
   { label: "Best website maker", href: "/best-website-maker" },
+  { label: "AI Sales Agent", href: "/ai-sales-agent" },
   { label: "FAQ", href: "/#faq" },
 ]
 
 export const footerServices = [
-  { label: "Affordable website maker", href: "/#make" },
+  { label: "Websites", href: "/#make" },
+  { label: "AI Sales Agent", href: "/ai-sales-agent" },
+  { label: "Affordable website maker", href: "/best-website-maker" },
   { label: "Business websites", href: "/work" },
   { label: "Instagram websites", href: "/work?preview=influencer" },
   { label: "Influencer websites", href: "/work?preview=influencer" },
   { label: "Portfolio websites", href: "/work" },
   { label: "Hotel, clinic, shop samples", href: "/work" },
   { label: "CA and CS websites", href: "/#sectors" },
-  { label: "NGO, school, college", href: "/#sectors" },
-  { label: "Animated websites", href: "/#make" },
 ]
 
 export const promises = [
@@ -269,6 +325,15 @@ export function formatRupees(amount: number) {
   return rupee.format(amount)
 }
 
+/** Website pricing only — fixed-scope project packages and monthly care. */
+export const websitePricing = {
+  id: "websites" as const,
+  label: "Websites",
+  headline: "Fixed scope. Fixed price.",
+  lede: "Website builds and care are quoted as packages — not the same product as AI Sales Agent.",
+  notesKey: "websites" as const,
+}
+
 export const pricingGroups = [
   {
     id: "once",
@@ -397,15 +462,74 @@ export const pricingGroups = [
 ] as const
 
 export const pricingNotes = [
+  "Website pricing only — AI Sales Agent is a separate monthly product.",
   "One-time prices are starting prices. The final price follows the agreed scope.",
   "The 24-hour step is the initial preview, not the finished website.",
-  "Monthly plans look after a site you already have. A new website is not included.",
+  "Monthly care plans look after a site you already have. A new website is not included.",
   "Domain registration and renewal may be charged separately.",
   "Third-party subscriptions, premium plugins, and paid integrations may cost extra.",
   "Monthly update time resets each billing cycle. Unused time does not roll over.",
   "Major redesigns, new pages beyond the plan, and new features are quoted separately.",
   "Hosting is included only on plans that list it.",
 ]
+
+/** AI Sales Agent — monthly product subscription, not a website package. */
+export const salesAgentPricing = {
+  id: "ai-sales-agent" as const,
+  label: "AI Sales Agent",
+  headline: "Always on. Monthly product.",
+  lede: "A live sales desk you subscribe to — leads, follow-ups, and channels. Not a fixed website build.",
+  cta: "Talk about the agent",
+  ctaHref: "/#contact",
+  starting: true,
+  plans: [
+    {
+      id: "agent-desk",
+      name: "Desk",
+      amount: 4999,
+      popular: false,
+      includes: [
+        "Today briefing, leads, and sequence drafts",
+        "Email follow-ups with approve-before-send",
+        "India festival / occasion calendar",
+        "Audit log for sends and connects",
+        "One organisation workspace",
+      ],
+    },
+    {
+      id: "agent-pipeline",
+      name: "Pipeline",
+      amount: 9999,
+      popular: true,
+      includes: [
+        "Everything in Desk",
+        "WhatsApp templates with STOP / START opt-in",
+        "Website form capture with UTM tracking",
+        "Meta Lead Ads webhook → lead + sequence",
+        "Social drafts with approve-before-publish",
+      ],
+    },
+    {
+      id: "agent-command",
+      name: "Command",
+      amount: 19999,
+      popular: false,
+      includes: [
+        "Everything in Pipeline",
+        "Google Search Console + GA4 modules",
+        "Multi-channel inbox in one timeline",
+        "Priority onboarding and channel setup",
+        "Room for extra tenants or heavier volume",
+      ],
+    },
+  ],
+  notes: [
+    "AI Sales Agent is billed monthly — separate from website packages and care plans.",
+    "Meta, WhatsApp, and Google need your own provider accounts and approvals.",
+    "Message volume, ad spend, and third-party API fees are not included in the product price.",
+    "Onboarding scope is confirmed in writing before the first invoice.",
+  ],
+}
 
 export function findPricingPlan(id: string | null) {
   if (!id) return undefined
@@ -416,10 +540,15 @@ export function findPricingPlan(id: string | null) {
   return undefined
 }
 
+export function findSalesAgentPlan(id: string | null) {
+  if (!id) return undefined
+  return salesAgentPricing.plans.find((plan) => plan.id === id)
+}
+
 export const faqs = [
   {
     q: "Who owns Zebriyo?",
-    a: "Zebriyo is the brand of Infywe, based in Bengaluru, India. Support email is zebriyo.infywe@gmail.com. Phone and WhatsApp: +91 74837 35177. Company details are on the About page. GSTIN is published there when available and can be shared for invoices on request.",
+    a: "Zebriyo is the brand of Infywe, based in Bengaluru, India. Support email is hello@zebriyo.com. Phone and WhatsApp: +91 74837 35177. Company details are on the About page. GSTIN is published there when available and can be shared for invoices on request.",
   },
   {
     q: "What actually happens in the first 24 hours?",
@@ -427,7 +556,11 @@ export const faqs = [
   },
   {
     q: "How much does a website cost?",
-    a: "Zebriyo website care starts at ₹1,999 a month. A new Basic website starts at ₹9,999 one-time. Upscale is ₹14,999. Premium is ₹24,999. The price is fixed before you pay.",
+    a: "Website builds are fixed scope and fixed price: Basic from ₹9,999 one-time, Upscale ₹14,999, Premium ₹24,999. Website care starts at ₹1,999 a month. AI Sales Agent is a separate monthly product — not included in website packages.",
+  },
+  {
+    q: "How much is AI Sales Agent?",
+    a: "AI Sales Agent is a monthly product, not a website package. Desk starts at ₹4,999/month, Pipeline at ₹9,999/month, and Command at ₹19,999/month. Provider fees for Meta, WhatsApp, and Google are separate.",
   },
   {
     q: "Is Zebriyo a cheap website maker?",
@@ -487,7 +620,7 @@ export const faqs = [
   },
   {
     q: "Can you make an NGO website?",
-    a: "Yes. Zebriyo is an NGO website maker for organisations that need the mission, programmes, donate or volunteer, and contact on a phone-friendly site.",
+    a: "Yes. Zebriyo is an NGO website maker for organisations that need the mission, programmes, Donate now, volunteer, and contact on a phone-friendly site. There is a sample NGO layout on the work page. It is a sample, not a client project.",
   },
   {
     q: "Do you make school and college websites?",
@@ -503,7 +636,7 @@ export const faqs = [
   },
   {
     q: "How does pricing work?",
-    a: "The plans, including monthly care, are listed under Pricing. The price is fixed before you pay. There is no hourly meter. The 24-hour step is a preview of the main page, not the finished site.",
+    a: "Two products, two price models. Websites: fixed scope, fixed price (one-time build or monthly care). AI Sales Agent: monthly subscription for the live sales desk. Switch between them under Pricing. Website 24-hour step is a preview of the main page, not the finished site.",
   },
 ]
 

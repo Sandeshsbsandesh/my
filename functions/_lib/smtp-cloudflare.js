@@ -58,7 +58,11 @@ function createIo(socket) {
   }
 }
 
-export async function sendSmtp({ subject, text, replyTo }) {
+export async function sendSmtp({ to, subject, text, replyTo, fromName }) {
+  const recipient = String(to || MAIL.to || "").trim()
+  if (!recipient) throw new Error("Missing email recipient")
+  const senderName = fromName || MAIL.fromName
+
   let socket = connect({ hostname: MAIL.host, port: MAIL.port }, { secureTransport: "starttls" })
   await socket.opened
   let io = createIo(socket)
@@ -74,11 +78,11 @@ export async function sendSmtp({ subject, text, replyTo }) {
     await io.cmd(b64(MAIL.user), 334)
     await io.cmd(b64(MAIL.pass), 235)
     await io.cmd(`MAIL FROM:<${MAIL.fromEmail}>`, 250)
-    await io.cmd(`RCPT TO:<${MAIL.to}>`, 250)
+    await io.cmd(`RCPT TO:<${recipient}>`, 250)
     await io.cmd("DATA", 354)
     const headers = [
-      `From: ${MAIL.fromName} <${MAIL.fromEmail}>`,
-      `To: ${MAIL.to}`,
+      `From: ${senderName} <${MAIL.fromEmail}>`,
+      `To: ${recipient}`,
       `Subject: ${encodeSubject(subject)}`,
       "MIME-Version: 1.0",
       "Content-Type: text/plain; charset=utf-8",

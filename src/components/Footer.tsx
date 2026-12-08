@@ -21,8 +21,8 @@ export function Footer() {
         <div>
           <Logo size="footer" />
           <p className="mt-4 max-w-xs text-sm text-ink-soft">
-            Zebriyo is an affordable website maker for business websites, Instagram websites, influencer websites, and
-            portfolios.
+            Zebriyo builds digital products and technology — websites, AI sales automation, and tools that move
+            businesses forward.
           </p>
           <p className="mt-3 max-w-xs text-sm text-muted">
             Operated by {site.legalName} · {site.city}
@@ -44,7 +44,7 @@ export function Footer() {
           </ul>
         </div>
         <div>
-          <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">Websites</p>
+          <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">Products</p>
           <ul className="mt-3 space-y-2">
             {footerServices.map((item) => (
               <li key={item.label}>

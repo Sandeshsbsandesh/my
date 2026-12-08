@@ -73,7 +73,7 @@ export function Audiences() {
           </MaskHeading>
           <Reveal delay={0.06}>
             <p className="mt-3 max-w-xl text-base text-paper/75">
-              Same 24-hour preview. Hotel and clinic samples on the work page.
+              Same 24-hour preview. Hotel, clinic, and NGO samples on the work page.
             </p>
           </Reveal>
           <motion.ul
