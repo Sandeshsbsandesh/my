@@ -17,7 +17,7 @@ import {
   type ContentTemplate,
   type ContentVersion,
 } from "../../lib/content-api"
-import { EMPTY_BRAND_KIT, fetchBrandKit } from "../../lib/creators-api"
+import { EMPTY_BRAND_KIT, fetchBrandKit, type BrandKit } from "../../lib/creators-api"
 import { WORKSPACE_CHANGE_EVENT } from "../../lib/workspaces"
 
 type StudioTab =
@@ -57,7 +57,7 @@ const emptyForm = {
 }
 
 export function ContentStudio() {
-  const [brandName, setBrandName] = useState("")
+  const [brand, setBrand] = useState<BrandKit>(EMPTY_BRAND_KIT)
   const [tab, setTab] = useState<StudioTab>("workspace")
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -77,7 +77,7 @@ export function ContentStudio() {
     setLoading(true)
     setError("")
     try {
-      const [overview, list, tpls, brand] = await Promise.all([
+      const [overview, list, tpls, brandRes] = await Promise.all([
         fetchContentOverview(),
         fetchContentItems(),
         fetchContentTemplates(),
@@ -86,9 +86,9 @@ export function ContentStudio() {
       setMetrics(overview.metrics || {})
       setItems(list.items || [])
       setTemplates(tpls.templates || [])
-      const name = brand.brandKit?.brandName || ""
-      setBrandName(name)
-      setForm((c) => ({ ...c, brandName: c.brandName || name }))
+      const kit = brandRes.brandKit || EMPTY_BRAND_KIT
+      setBrand(kit)
+      setForm((c) => ({ ...c, brandName: c.brandName || kit.brandName || "" }))
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load Content Studio")
     } finally {
@@ -107,8 +107,8 @@ export function ContentStudio() {
   }, [refresh])
 
   useEffect(() => {
-    setForm((c) => ({ ...c, brandName: brandName || c.brandName }))
-  }, [brandName])
+    setForm((c) => ({ ...c, brandName: brand.brandName || c.brandName }))
+  }, [brand.brandName])
 
   const filtered = useMemo(() => {
     if (tab === "drafts") return items.filter((i) => i.approvalStatus === "draft")

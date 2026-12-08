@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { sqlClient } from "./crm-db.js"
 import { appendLeadTimeline, writeAudit } from "./crm-integrations.js"
 import { createLead, ensureTenant } from "./crm-service.js"

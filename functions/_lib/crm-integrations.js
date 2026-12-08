@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from "crypto"
+import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from "node:crypto"
 import { getConnectSchema, validateProviderCredentials } from "./crm-connect-schemas.js"
 import { sqlClient } from "./crm-db.js"
 import { ensureTenant } from "./crm-service.js"
