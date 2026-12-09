@@ -23,6 +23,7 @@ import {
   validateStep,
   type Draft,
 } from "../lib/brief"
+import { trackAdsConversion } from "../lib/ads"
 import { cn } from "../lib/cn"
 import { scrollPage } from "../components/SmoothScroll"
 
@@ -170,6 +171,7 @@ export function StartPage() {
       setBriefText(formatBrief(draft))
       setDeadline(until)
       setSent(true)
+      trackAdsConversion(1, "INR")
       setCopied(false)
       setCopyFailed(false)
     } catch (error) {

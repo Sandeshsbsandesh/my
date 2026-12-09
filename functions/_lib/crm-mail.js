@@ -1,5 +1,14 @@
 import { MAIL } from "./mail-config.js"
-import { sendSmtp } from "./smtp-cloudflare.js"
+
+function isCloudflareRuntime() {
+  try {
+    if (globalThis.navigator?.userAgent === "Cloudflare-Workers") return true
+  } catch {
+    /* ignore */
+  }
+  // Cloudflare-only global — true under Pages Functions even with nodejs_compat.
+  return typeof HTMLRewriter !== "undefined"
+}
 
 function uniqueEmails(list) {
   const seen = new Set()
@@ -17,7 +26,8 @@ function uniqueEmails(list) {
 
 /**
  * Send CRM / auth mail through SES Mail Manager SMTP.
- * Always uses Cloudflare sockets SMTP — same path as /api/preview (nodemailer crashes under nodejs_compat).
+ * On Cloudflare: sockets SMTP (dynamic import so Vite never resolves cloudflare:).
+ * On real Node only: nodemailer.
  */
 export async function sendCrmEmail({
   to,
@@ -35,18 +45,46 @@ export async function sendCrmEmail({
     [...(Array.isArray(bcc) ? bcc : [bcc]), ...(copyInbox ? [MAIL.to] : [])].filter(Boolean),
   ).filter((email) => email !== recipient.toLowerCase())
 
-  await sendSmtp({
+  const payload = {
     to: recipient,
     bcc: bccList,
     subject,
     text,
     fromName: fromName || MAIL.fromName,
     replyTo,
-  })
+  }
 
+  if (isCloudflareRuntime() || !(typeof process !== "undefined" && process.versions?.node)) {
+    // Dynamic path keeps Vite's Node ESM loader away from cloudflare:sockets.
+    const smtpPath = "./smtp-cloudflare.js"
+    const { sendSmtp } = await import(/* @vite-ignore */ smtpPath)
+    await sendSmtp(payload)
+    return { provider: "ses-smtp", messageId: null, accepted: [recipient, ...bccList] }
+  }
+
+  const nodemailer = (await import("nodemailer")).default
+  const transporter = nodemailer.createTransport({
+    host: MAIL.host,
+    port: MAIL.port,
+    secure: false,
+    requireTLS: true,
+    auth: { user: MAIL.user, pass: MAIL.pass },
+  })
+  const info = await transporter.sendMail({
+    from: `${payload.fromName} <${MAIL.fromEmail}>`,
+    to: recipient,
+    bcc: bccList.length ? bccList : undefined,
+    replyTo: replyTo || undefined,
+    subject,
+    text,
+  })
+  if (info.rejected?.length) {
+    throw new Error(`Mail rejected for: ${info.rejected.join(", ")}`)
+  }
   return {
     provider: "ses-smtp",
-    messageId: null,
-    accepted: [recipient, ...bccList],
+    messageId: info.messageId || null,
+    accepted: info.accepted || [recipient],
+    response: info.response || null,
   }
 }
