@@ -1,6 +1,16 @@
 import { MAIL } from "./mail-config.js"
 
-function isNodeRuntime() {
+function isCloudflareWorker() {
+  try {
+    return globalThis.navigator?.userAgent === "Cloudflare-Workers"
+  } catch {
+    return false
+  }
+}
+
+/** Real Node only — nodejs_compat on Workers also sets process.versions.node. */
+function useNodemailer() {
+  if (isCloudflareWorker()) return false
   return typeof process !== "undefined" && Boolean(process.versions?.node)
 }
 
@@ -26,7 +36,7 @@ export async function sendCrmEmail({ to, subject, text, fromName, bcc, replyTo }
     (email) => email !== recipient.toLowerCase(),
   )
 
-  if (isNodeRuntime()) {
+  if (useNodemailer()) {
     const nodemailer = (await import("nodemailer")).default
     const transporter = nodemailer.createTransport({
       host: MAIL.host,

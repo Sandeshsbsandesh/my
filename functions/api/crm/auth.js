@@ -200,18 +200,19 @@ export async function onRequest(context) {
           fromName: "Zebriyo",
         })
       } catch (err) {
-        console.warn("otp mail failed", err)
+        const detail = err instanceof Error ? err.message : String(err || "mail failed")
+        console.warn("otp mail failed", detail)
         if (allowDevCode) {
           return corsJson(200, {
             ok: true,
             mailed: false,
             devCode: code,
-            message: "Code generated (mail failed — see devCode)",
+            message: `Code generated (mail failed: ${detail})`,
           })
         }
         return corsJson(502, {
           ok: false,
-          error: "Could not send sign-in email. Check SMTP settings.",
+          error: `Could not send sign-in email: ${detail}`,
         })
       }
       // Never echo OTP in the response when Dev mode is off (even if mail succeeded).
