@@ -149,7 +149,6 @@ export function SiteIntro({ onHero, onDone, preview = false }: SiteIntroProps) {
 
     function tick(now: number) {
       const t = (now - t0) / 1000
-      const last = layers[layers.length - 1]
       if (t < 0) {
         draw(-AMP, null, null, true)
         raf = requestAnimationFrame(tick)
