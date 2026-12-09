@@ -41,7 +41,6 @@ export function SiteIntro({ onHero, onDone, preview = false }: SiteIntroProps) {
   const strRef = useRef<HTMLDivElement>(null)
   const wtRef = useRef<HTMLDivElement>(null)
   const shadowRef = useRef<HTMLDivElement>(null)
-  const taglineRef = useRef<HTMLDivElement>(null)
   const layerRefs = useRef<Array<HTMLDivElement | null>>([])
   const [settled, setSettled] = useState(false)
   const [exiting, setExiting] = useState(false)
@@ -60,8 +59,7 @@ export function SiteIntro({ onHero, onDone, preview = false }: SiteIntroProps) {
     const str = strRef.current
     const wt = wtRef.current
     const shadow = shadowRef.current
-    const tagline = taglineRef.current
-    if (!hero || !pend || !str || !wt || !shadow || !tagline) return
+    if (!hero || !pend || !str || !wt || !shadow) return
 
     doneOnce.current = false
     setSettled(false)
@@ -92,7 +90,6 @@ export function SiteIntro({ onHero, onDone, preview = false }: SiteIntroProps) {
       str!.style.height = `${L}px`
       wt!.style.top = `${L}px`
       shadow!.style.top = `${bobY + 150}px`
-      tagline!.style.top = `${bobY + 178}px`
     }
 
     const lineX = (y: number, th: number) => cx + Math.tan(th) * (y - pivotY)
@@ -249,9 +246,6 @@ export function SiteIntro({ onHero, onDone, preview = false }: SiteIntroProps) {
           </div>
         </div>
 
-        <div className="si-pend-tagline" ref={taglineRef}>
-          Websites<span>·</span>Digital Marketing<span>·</span>AI Sales Agent<span>·</span>Custom Software
-        </div>
       </section>
 
       {preview ? (
