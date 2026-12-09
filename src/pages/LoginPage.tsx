@@ -95,7 +95,7 @@ function LoginForm() {
       <div className="mx-auto flex min-h-svh max-w-md flex-col justify-center gap-6 p-4">
         <div className="text-center">
           <Link to="/" className="inline-flex justify-center" aria-label="Zebriyo home">
-            <Logo />
+            <Logo className={theme === "dark" ? "brightness-0 invert" : undefined} />
           </Link>
           <h1 className="mt-4 text-2xl font-semibold tracking-tight text-[var(--app-ink)]">Sign in</h1>
           <p className="mt-1 text-[13px] text-[color:var(--app-muted)]">

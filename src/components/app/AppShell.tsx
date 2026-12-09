@@ -372,7 +372,7 @@ function AppShellFrame({
             className="relative z-50 mx-auto block size-10 shrink-0 overflow-hidden rounded-2xl ring-1 ring-[color:var(--app-border)]"
             aria-label={`${site.name} Workspace`}
           >
-            <Logo size="mark" />
+            <Logo size="mark" className={theme === "dark" ? "brightness-0 invert" : undefined} />
           </Link>
           <nav
             className="app-sidebar-scroll relative z-50 mt-6 flex min-h-0 flex-1 flex-col items-center gap-1.5 overflow-y-auto overscroll-contain"
