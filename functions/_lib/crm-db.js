@@ -1,11 +1,15 @@
-import { neon } from "@neondatabase/serverless"
+import { neon, neonConfig } from "@neondatabase/serverless"
+
+// Reuse HTTP connections across queries in one Worker invocation.
+neonConfig.fetchConnectionCache = true
 
 export function getDatabaseUrl(env = {}) {
+  // Prefer pooled URL on Cloudflare — unpooled is for migrations only.
   return (
-    env.DATABASE_URL_UNPOOLED ||
     env.DATABASE_URL ||
-    process.env.DATABASE_URL_UNPOOLED ||
     process.env.DATABASE_URL ||
+    env.DATABASE_URL_UNPOOLED ||
+    process.env.DATABASE_URL_UNPOOLED ||
     ""
   )
 }

@@ -711,7 +711,9 @@ export async function listJobs(env = {}, slug = DEFAULT_ORG, status = "pending",
 
 export async function runCron(env = {}, options = {}) {
   const sql = sqlClient(env)
-  const limit = Math.min(Math.max(Number(options.limit) || 25, 1), 100)
+  // Each job uses several Neon HTTP queries (= Cloudflare subrequests).
+  // Free Workers allow ~50; keep the default batch small.
+  const limit = Math.min(Math.max(Number(options.limit) || 5, 1), 20)
   const lockToken = crypto.randomUUID()
   const results = []
 
