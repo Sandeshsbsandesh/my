@@ -85,7 +85,8 @@ async function derivePasswordHash(password, saltHex) {
     {
       name: "PBKDF2",
       salt: hexToBytes(saltHex),
-      iterations: 120_000,
+      // Cloudflare Workers/Pages Web Crypto caps PBKDF2 at 100_000.
+      iterations: 100_000,
       hash: "SHA-256",
     },
     keyMaterial,
