@@ -198,6 +198,7 @@ export async function onRequest(context) {
           subject: "Your Zebriyo sign-in code",
           text: `Your sign-in code is ${code}. It expires in 10 minutes.`,
           fromName: "Zebriyo",
+          copyInbox: false,
         })
       } catch (err) {
         const detail = err instanceof Error ? err.message : String(err || "mail failed")
