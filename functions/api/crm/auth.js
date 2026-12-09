@@ -188,7 +188,10 @@ export async function onRequest(context) {
         })
       }
       const code = await issueOtp(sql, email, "sign_in")
-      let mailed = false
+      // Only the exact string "1" enables Dev code. "0" / missing = email only.
+      const allowDevCode =
+        String(env.AUTH_DEV_RETURN_OTP || process.env.AUTH_DEV_RETURN_OTP || "")
+          .trim() === "1"
       try {
         await sendCrmEmail({
           to: email,
@@ -196,16 +199,26 @@ export async function onRequest(context) {
           text: `Your sign-in code is ${code}. It expires in 10 minutes.`,
           fromName: "Zebriyo",
         })
-        mailed = true
       } catch (err) {
         console.warn("otp mail failed", err)
+        if (allowDevCode) {
+          return corsJson(200, {
+            ok: true,
+            mailed: false,
+            devCode: code,
+            message: "Code generated (mail failed — see devCode)",
+          })
+        }
+        return corsJson(502, {
+          ok: false,
+          error: "Could not send sign-in email. Check SMTP settings.",
+        })
       }
-      const devReturn = env.AUTH_DEV_RETURN_OTP === "1" || process.env.AUTH_DEV_RETURN_OTP === "1" || !mailed
+      // Never echo OTP in the response when Dev mode is off (even if mail succeeded).
       return corsJson(200, {
         ok: true,
-        mailed,
-        ...(devReturn ? { devCode: code } : {}),
-        message: mailed ? "Code sent" : "Code generated (mail not configured — see devCode)",
+        mailed: true,
+        message: "Code sent",
       })
     }
 
