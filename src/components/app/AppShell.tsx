@@ -12,7 +12,10 @@ import {
   Clapperboard,
   Gauge,
   Globe2,
+  Eye,
+  EyeOff,
   Home,
+  KeyRound,
   LayoutGrid,
   LogOut,
   Megaphone,
@@ -33,7 +36,7 @@ import { Logo } from "../Logo"
 import { site } from "../../data/site"
 import { cn } from "../../lib/cn"
 import { AppThemeProvider, useAppTheme } from "../../lib/app-theme"
-import { getStoredUser, signOut } from "../../lib/auth-client"
+import { changePassword, getStoredUser, signOut } from "../../lib/auth-client"
 import { creatorsModules, type CreatorsModuleId } from "../../data/creators"
 
 const creatorsFlyoutIcons: Record<CreatorsModuleId, LucideIcon> = {
@@ -158,6 +161,15 @@ function AppShellFrame({
   const [marketingOpen, setMarketingOpen] = useState(false)
   const [creatorsOpen, setCreatorsOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
+  const [changePwOpen, setChangePwOpen] = useState(false)
+  const [currentPassword, setCurrentPassword] = useState("")
+  const [newPassword, setNewPassword] = useState("")
+  const [confirmPassword, setConfirmPassword] = useState("")
+  const [showCurrentPw, setShowCurrentPw] = useState(false)
+  const [showNewPw, setShowNewPw] = useState(false)
+  const [changePwBusy, setChangePwBusy] = useState(false)
+  const [changePwError, setChangePwError] = useState("")
+  const [changePwNotice, setChangePwNotice] = useState("")
   const authUser = getStoredUser()
   const activeWorkspace = workspaces.find((w) => w.id === activeWorkspaceId) || workspaces[0]
 
@@ -250,6 +262,32 @@ function AppShellFrame({
     navigate("/login")
   }
 
+  async function onChangePassword(event: FormEvent) {
+    event.preventDefault()
+    setChangePwError("")
+    setChangePwNotice("")
+    if (newPassword.length < 8) {
+      setChangePwError("New password must be 8+ characters")
+      return
+    }
+    if (newPassword !== confirmPassword) {
+      setChangePwError("Passwords do not match")
+      return
+    }
+    setChangePwBusy(true)
+    try {
+      await changePassword({ currentPassword, password: newPassword })
+      setChangePwNotice("Password changed")
+      setCurrentPassword("")
+      setNewPassword("")
+      setConfirmPassword("")
+    } catch (err) {
+      setChangePwError(err instanceof Error ? err.message : "Could not change password")
+    } finally {
+      setChangePwBusy(false)
+    }
+  }
+
   function ProfileMenu({
     placement = "dropdown",
     align = "left",
@@ -305,6 +343,20 @@ function AppShellFrame({
                   </span>
                 ) : null}
               </div>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setProfileOpen(false)
+                  setChangePwOpen(true)
+                  setChangePwError("")
+                  setChangePwNotice("")
+                }}
+                className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-[12px] font-medium text-[var(--app-ink)] hover:bg-[var(--app-hover)]"
+              >
+                <KeyRound className="size-3.5 text-[color:var(--app-muted)]" />
+                Change password
+              </button>
               <button
                 type="button"
                 role="menuitem"
@@ -1008,6 +1060,108 @@ function AppShellFrame({
                 className="inline-flex h-9 items-center rounded-xl bg-[#f04420] px-3.5 text-[12px] font-medium text-white"
               >
                 Create workspace
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+
+      {changePwOpen ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm">
+          <form
+            onSubmit={onChangePassword}
+            className="w-full max-w-md rounded-[1.25rem] border border-[color:var(--app-border)] bg-[var(--app-card)] p-5 text-[var(--app-ink)] shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold tracking-tight">Change password</h2>
+                <p className="mt-1 text-[12px] text-[color:var(--app-muted)]">
+                  Update the password for {authUser?.email || "your account"}.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setChangePwOpen(false)}
+                className="text-[12px] text-[color:var(--app-muted)] hover:text-[var(--app-ink)]"
+              >
+                Close
+              </button>
+            </div>
+            <label className="mt-4 block text-[12px] text-[color:var(--app-muted)]">
+              Current password
+              <span className="relative mt-1.5 block">
+                <input
+                  type={showCurrentPw ? "text" : "password"}
+                  autoComplete="current-password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  className="w-full rounded-xl border border-[color:var(--app-border)] bg-[var(--app-input)] px-3 py-2.5 pr-11 text-sm text-[var(--app-ink)] outline-none focus:border-[#f04420]/60"
+                  placeholder="Current password"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowCurrentPw((v) => !v)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-[color:var(--app-muted)] hover:bg-[var(--app-soft)]"
+                  aria-label={showCurrentPw ? "Hide password" : "Show password"}
+                >
+                  {showCurrentPw ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                </button>
+              </span>
+            </label>
+            <label className="mt-3 block text-[12px] text-[color:var(--app-muted)]">
+              New password
+              <span className="relative mt-1.5 block">
+                <input
+                  type={showNewPw ? "text" : "password"}
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="w-full rounded-xl border border-[color:var(--app-border)] bg-[var(--app-input)] px-3 py-2.5 pr-11 text-sm text-[var(--app-ink)] outline-none focus:border-[#f04420]/60"
+                  placeholder="At least 8 characters"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowNewPw((v) => !v)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-[color:var(--app-muted)] hover:bg-[var(--app-soft)]"
+                  aria-label={showNewPw ? "Hide password" : "Show password"}
+                >
+                  {showNewPw ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                </button>
+              </span>
+            </label>
+            <label className="mt-3 block text-[12px] text-[color:var(--app-muted)]">
+              Confirm new password
+              <input
+                type={showNewPw ? "text" : "password"}
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="mt-1.5 w-full rounded-xl border border-[color:var(--app-border)] bg-[var(--app-input)] px-3 py-2.5 text-sm text-[var(--app-ink)] outline-none focus:border-[#f04420]/60"
+                placeholder="Repeat new password"
+              />
+            </label>
+            {changePwError ? <p className="mt-2 text-[12px] text-red-500">{changePwError}</p> : null}
+            {changePwNotice ? (
+              <p className="mt-2 text-[12px] text-[color:var(--app-muted)]">{changePwNotice}</p>
+            ) : null}
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setChangePwOpen(false)}
+                className="inline-flex h-9 items-center rounded-xl border border-[color:var(--app-border)] px-3 text-[12px] text-[color:var(--app-muted)] hover:bg-[var(--app-hover)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={changePwBusy}
+                className="inline-flex h-9 items-center rounded-xl bg-[#f04420] px-3.5 text-[12px] font-medium text-white disabled:opacity-60"
+              >
+                {changePwBusy ? "Saving…" : "Save password"}
               </button>
             </div>
           </form>

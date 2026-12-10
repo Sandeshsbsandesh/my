@@ -1,6 +1,7 @@
 import fs from "fs"
 import path from "path"
 import { fileURLToPath } from "url"
+import nodemailer from "nodemailer"
 import {
   createLead,
   getOverview,
@@ -14,6 +15,7 @@ import {
   setDefaultSequence,
   updateSequenceSteps,
 } from "../functions/_lib/crm-service.js"
+import { MAIL } from "../functions/_lib/mail-config.js"
 import { listOccasions } from "../functions/_lib/crm-occasions.js"
 import {
   connectIntegration,
@@ -41,11 +43,17 @@ import {
 import { sqlClient } from "../functions/_lib/crm-db.js"
 import {
   authErrorStatus,
+  createUser,
   createWorkspaceForUser,
+  findUserByEmail,
+  inviteOnlyEnabled,
+  isPlatformAdmin,
+  issueOtp,
   listWorkspacesForUser,
   requireOrgAccess,
   requireUser,
 } from "../functions/_lib/crm-auth.js"
+// Note: do not import functions/api/crm/send-otp.js here — it pulls cloudflare:sockets.
 import { onRequest as authOnRequest } from "../functions/api/crm/auth.js"
 import { onRequest as influencersOnRequest } from "../functions/api/crm/influencers.js"
 import { onRequest as contentOnRequest } from "../functions/api/crm/content.js"
@@ -138,6 +146,97 @@ export function crmApiPlugin() {
         }
 
         try {
+          if (pathname === "/api/crm/send-otp" && req.method === "POST") {
+            const body = JSON.parse((await readBody(req)) || "{}")
+            const email = String(body.email || "").trim().toLowerCase()
+            if (!email) {
+              res.statusCode = 400
+              res.setHeader("content-type", "application/json; charset=utf-8")
+              return res.end(JSON.stringify({ ok: false, error: "Email required" }))
+            }
+            const sql = sqlClient(env)
+            const purposeRaw = String(body.purpose || "sign_in").trim()
+            const purpose = purposeRaw === "reset_password" ? "reset_password" : "sign_in"
+            let user = await findUserByEmail(sql, email)
+            if (purpose === "reset_password") {
+              if (!user) {
+                res.statusCode = 404
+                res.setHeader("content-type", "application/json; charset=utf-8")
+                return res.end(JSON.stringify({ ok: false, error: "No account for this email" }))
+              }
+            } else if (!user) {
+              if (inviteOnlyEnabled(env) && !isPlatformAdmin(email, env)) {
+                res.statusCode = 403
+                res.setHeader("content-type", "application/json; charset=utf-8")
+                return res.end(
+                  JSON.stringify({
+                    ok: false,
+                    error: "No account for this email. Ask the platform admin to invite you.",
+                  }),
+                )
+              }
+              user = await createUser(sql, {
+                email,
+                name: String(body.name || email.split("@")[0] || "User"),
+                password: "",
+              })
+            }
+            const code = await issueOtp(sql, email, purpose)
+            try {
+              const transporter = nodemailer.createTransport({
+                host: env.SMTP_HOST || MAIL.host,
+                port: Number(env.SMTP_PORT || MAIL.port || 587),
+                secure: false,
+                requireTLS: true,
+                auth: {
+                  user: env.SMTP_USER || MAIL.user,
+                  pass: env.SMTP_PASS || MAIL.pass,
+                },
+              })
+              const subject =
+                purpose === "reset_password"
+                  ? `Your Zebriyo password reset code: ${code}`
+                  : `Your Zebriyo sign-in code: ${code}`
+              const info = await transporter.sendMail({
+                from: `${env.MAIL_FROM_NAME || MAIL.fromName} <${env.MAIL_FROM_EMAIL || MAIL.fromEmail}>`,
+                to: email,
+                subject,
+                text: [
+                  purpose === "reset_password"
+                    ? `Your Zebriyo password reset code is ${code}.`
+                    : `Your Zebriyo sign-in code is ${code}.`,
+                  "",
+                  "It expires in 10 minutes.",
+                  "",
+                  "If you did not request this, you can ignore this email.",
+                ].join("\n"),
+              })
+              res.statusCode = 200
+              res.setHeader("content-type", "application/json; charset=utf-8")
+              return res.end(
+                JSON.stringify({
+                  ok: true,
+                  mailed: true,
+                  purpose,
+                  message: "Code sent",
+                  messageId: info.messageId || null,
+                  accepted: info.accepted || [email],
+                }),
+              )
+            } catch (mailErr) {
+              const detail = mailErr instanceof Error ? mailErr.message : String(mailErr || "mail failed")
+              console.warn("local send-otp mail failed", detail)
+              res.statusCode = 502
+              res.setHeader("content-type", "application/json; charset=utf-8")
+              return res.end(
+                JSON.stringify({
+                  ok: false,
+                  error: `Could not send email: ${detail}`,
+                }),
+              )
+            }
+          }
+
           if (
             pathname === "/api/crm/auth" ||
             pathname === "/api/crm/influencers" ||

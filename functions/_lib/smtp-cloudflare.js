@@ -1,4 +1,3 @@
-import { connect } from "cloudflare:sockets"
 import { MAIL } from "./mail-config.js"
 
 function b64(value) {
@@ -58,7 +57,11 @@ function createIo(socket) {
   }
 }
 
+/** Cloudflare Pages SMTP via sockets — connect is loaded lazily so Vite/Node never resolve cloudflare: at import time. */
 export async function sendSmtp({ to, subject, text, replyTo, fromName, bcc = [] }) {
+  // Built at runtime so Vite/Node never try to resolve the cloudflare: scheme at config load.
+  const socketsMod = ["cloudflare", "sockets"].join(":")
+  const { connect } = await import(/* @vite-ignore */ socketsMod)
   const recipient = String(to || MAIL.to || "").trim()
   if (!recipient) throw new Error("Missing email recipient")
   const senderName = fromName || MAIL.fromName

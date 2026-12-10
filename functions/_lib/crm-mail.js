@@ -6,8 +6,13 @@ function isCloudflareRuntime() {
   } catch {
     /* ignore */
   }
-  // Cloudflare-only global — true under Pages Functions even with nodejs_compat.
-  return typeof HTMLRewriter !== "undefined"
+  if (typeof HTMLRewriter !== "undefined") return true
+  if (typeof WebSocketPair !== "undefined") return true
+  // Set on Cloudflare Pages (build + Functions).
+  if (typeof process !== "undefined" && (process.env?.CF_PAGES === "1" || process.env?.CF_PAGES_COMMIT_SHA)) {
+    return true
+  }
+  return false
 }
 
 function uniqueEmails(list) {
@@ -26,8 +31,8 @@ function uniqueEmails(list) {
 
 /**
  * Send CRM / auth mail through SES Mail Manager SMTP.
- * On Cloudflare: sockets SMTP (dynamic import so Vite never resolves cloudflare:).
- * On real Node only: nodemailer.
+ * Cloudflare Pages: always use sockets SMTP (same as /api/preview).
+ * Literal dynamic import so the module is bundled; never nodemailer on CF.
  */
 export async function sendCrmEmail({
   to,
@@ -45,20 +50,21 @@ export async function sendCrmEmail({
     [...(Array.isArray(bcc) ? bcc : [bcc]), ...(copyInbox ? [MAIL.to] : [])].filter(Boolean),
   ).filter((email) => email !== recipient.toLowerCase())
 
-  const payload = {
-    to: recipient,
-    bcc: bccList,
-    subject,
-    text,
-    fromName: fromName || MAIL.fromName,
-    replyTo,
-  }
+  const from = fromName || MAIL.fromName
 
+  // Prefer Cloudflare SMTP unless we are clearly on local Node (vite plugin / scripts).
   if (isCloudflareRuntime() || !(typeof process !== "undefined" && process.versions?.node)) {
-    // Dynamic path keeps Vite's Node ESM loader away from cloudflare:sockets.
-    const smtpPath = "./smtp-cloudflare.js"
-    const { sendSmtp } = await import(/* @vite-ignore */ smtpPath)
-    await sendSmtp(payload)
+    // @vite-ignore + runtime path: keep Vite config away from cloudflare:sockets.
+    const smtpMod = "./smtp-" + "cloudflare.js"
+    const { sendSmtp } = await import(/* @vite-ignore */ smtpMod)
+    await sendSmtp({
+      to: recipient,
+      bcc: bccList,
+      subject,
+      text,
+      fromName: from,
+      replyTo,
+    })
     return { provider: "ses-smtp", messageId: null, accepted: [recipient, ...bccList] }
   }
 
@@ -71,7 +77,7 @@ export async function sendCrmEmail({
     auth: { user: MAIL.user, pass: MAIL.pass },
   })
   const info = await transporter.sendMail({
-    from: `${payload.fromName} <${MAIL.fromEmail}>`,
+    from: `${from} <${MAIL.fromEmail}>`,
     to: recipient,
     bcc: bccList.length ? bccList : undefined,
     replyTo: replyTo || undefined,

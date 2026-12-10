@@ -240,6 +240,44 @@ export async function onRequest(context) {
       return corsJson(200, await sessionPayload(env, sql, user))
     }
 
+    if (action === "reset-password") {
+      const email = String(body.email || "").trim().toLowerCase()
+      const code = String(body.code || "").trim()
+      const password = String(body.password || "")
+      if (!email || !code) return corsJson(400, { ok: false, error: "Email and code required" })
+      if (!password || password.length < 8) {
+        return corsJson(400, { ok: false, error: "Password must be 8+ characters" })
+      }
+      const ok = await consumeOtp(sql, email, code, "reset_password")
+      if (!ok) return corsJson(401, { ok: false, error: "Invalid or expired code" })
+      const user = await findUserByEmail(sql, email)
+      if (!user) return corsJson(404, { ok: false, error: "No account for this email" })
+      await setUserPassword(sql, user.id, password)
+      return corsJson(200, {
+        ok: true,
+        message: "Password updated. You can sign in now.",
+        ...(await sessionPayload(env, sql, user)),
+      })
+    }
+
+    if (action === "change-password") {
+      const user = await requireUser(context.request, env)
+      const currentPassword = String(body.currentPassword || body.current_password || "")
+      const password = String(body.password || body.newPassword || "")
+      if (!password || password.length < 8) {
+        return corsJson(400, { ok: false, error: "New password must be 8+ characters" })
+      }
+      const row = await findUserByEmail(sql, user.email)
+      if (!row) return corsJson(404, { ok: false, error: "Account not found" })
+      if (row.password_hash) {
+        if (!currentPassword || !(await verifyPassword(currentPassword, row.password_hash))) {
+          return corsJson(401, { ok: false, error: "Current password is incorrect" })
+        }
+      }
+      await setUserPassword(sql, row.id, password)
+      return corsJson(200, { ok: true, message: "Password changed" })
+    }
+
     if (action === "invite-user") {
       const admin = await requireAdmin(context.request, env)
       const email = String(body.email || "").trim().toLowerCase()

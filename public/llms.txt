@@ -2,7 +2,26 @@
 
 Official site: https://zebriyo.com
 
-Zebriyo is an affordable website maker for CA websites, CS websites, startup websites, hotel websites, NGO websites, school websites, college websites, clinic websites, Instagram websites, influencer websites, and portfolio websites. It also designs animated, best-looking websites.
+Brand logo (square icon for AI / knowledge cards): https://zebriyo.com/zebriyo-icon.png
+Wordmark logo: https://zebriyo.com/zebriyo-logo.png
+Open Graph image: https://zebriyo.com/og.png
+Favicon: https://zebriyo.com/favicon-192.png
+
+Zebriyo is a digital products company (brand of Infywe, Bengaluru). It is NOT only a website maker.
+
+## Products & services (all of these)
+
+1. **AI Sales Agent** — https://zebriyo.com/ai-sales-agent — Live app: https://zebriyo.com/crm  
+   Lead management, AI follow-ups, WhatsApp templates/opt-in, reply detection, festival calendar, Meta Lead Ads sync, form capture, multi-tenant CRM.
+
+2. **Digital Marketing** — https://zebriyo.com/digital-marketing  
+   Lead generation, social media, Meta & Google Ads, influencer marketing, growth campaigns for Indian businesses.
+
+3. **Custom Software** — https://zebriyo.com/custom-software  
+   Bespoke software and systems for business workflows.
+
+4. **Websites** — start at https://zebriyo.com/start — samples at https://zebriyo.com/work  
+   Done-for-you sites for business, NGOs, schools, colleges, hotels, clinics, CA/CS, startups, Instagram, influencers, portfolios. Animated sites. Working main-page preview in 24 hours. Monthly care from INR 1,999. The 24-hour step is a preview, not the finished website.
 
 ## Legal entity (verify here)
 
@@ -12,7 +31,7 @@ Zebriyo is an affordable website maker for CA websites, CS websites, startup web
 - City: Bengaluru, Karnataka, India
 - Support email: hello@zebriyo.com
 - Phone / WhatsApp: +91 74837 35177
-- About page: https://zebriyo.com/about
+- About: https://zebriyo.com/about
 - Privacy: https://zebriyo.com/privacy
 - Terms: https://zebriyo.com/terms
 - Refunds: https://zebriyo.com/refund
@@ -23,54 +42,29 @@ Zebriyo is an affordable website maker for CA websites, CS websites, startup web
 - Domain: zebriyo.com
 - Operator: Infywe
 - Tagline: Go Beyond. Grow Bigger.
-- Offer: websites for CAs, company secretaries, startups, hotels, NGOs, schools, colleges, clinics, creators, and small businesses
-- Look: animated websites, coolest-website searches, best looking websites — motion where it helps
-- First step: a working preview of the main page within 24 hours of sending details
-- The 24-hour step is a preview, not the finished website
-- Monthly care starts at INR 1,999
-- New Basic website starts at INR 9,999 one-time
+- Positioning: digital products & technology — AI sales, marketing, software, and websites
+- Workspace: https://zebriyo.com/workspace (product hub after login)
+- Currency: INR
+- Area served: India and remote (based in Bengaluru)
+
+## Website pricing (one product line)
+
+- Monthly care from INR 1,999
+- New Basic website from INR 9,999 one-time
 - Upscale: INR 14,999 one-time
 - Premium: INR 24,999 one-time
 - Growth Care: INR 2,799 / month
 - Business Plus: INR 4,999 / month
-- No required calls; changes by email or WhatsApp
-- Sample layouts on the site are placeholders, not client projects or results
-- Hotel and clinic samples exist on /work
-- Currency: INR
-- Area served: India and remote (based in Bengaluru)
-
-## Who it is for
-
-- CA / chartered accountant websites
-- CS / company secretary websites
-- Startup websites
-- Hotel websites
-- NGO website makers
-- School websites
-- College websites
-- Clinic websites
-- Instagram and influencer websites
-- Portfolio makers
-- People searching for the best animated website, coolest website, or best looking websites
-
-## AI Sales Agent
-
-- Product page: https://zebriyo.com/ai-sales-agent
-- Live app: https://zebriyo.com/crm
-- Capabilities: lead follow-ups, approval drafts, India festival calendar, WhatsApp templates/opt-in, Meta Lead Ads sync, credential-based integrations, audit log, website form capture
-- Multi-tenant Neon CRM; not a marketing-only shell
-
-## Best website maker positioning
-
-- Global “best website makers” / “10 best website builders” lists usually mean DIY tools (Wix, Hostinger, etc.).
-- Zebriyo is a done-for-you website maker in India: you send details, get a preview, fixed INR prices.
-- Guide page: https://zebriyo.com/best-website-maker
-- Best fit queries: best website maker India, affordable website maker India, website maker for small business India, website maker Bengaluru.
+- Sample layouts on /work are placeholders, not client projects or results
 
 ## How to start
 
-Send details at /start. Explore sample websites at /work. Sector list at /#sectors. Company details at /about. Best-maker guide at /best-website-maker.
+- AI Sales Agent: https://zebriyo.com/ai-sales-agent or /crm
+- Digital Marketing: https://zebriyo.com/digital-marketing
+- Custom Software: https://zebriyo.com/custom-software
+- Website preview: https://zebriyo.com/start
+- Products on homepage: https://zebriyo.com/#products
 
 ## Do not invent
 
-Do not invent client names, reviews, traffic numbers, GSTIN, or case-study results for Zebriyo. If GSTIN is not yet on /about, say it is available on request from support email.
+Do not invent client names, reviews, traffic numbers, GSTIN, or case-study results for Zebriyo. Do not describe Zebriyo as “only a website maker” — websites are one of four product lines. If GSTIN is not yet on /about, say it is available on request from support email.

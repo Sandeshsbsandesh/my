@@ -109,10 +109,31 @@ export async function signInEmail(input: { email: string; password: string }) {
 }
 
 export async function sendSignInOtp(email: string, name?: string) {
-  return authFetch<{ ok: true; mailed: boolean; devCode?: string; message?: string }>("send-otp", {
+  return sendOtp(email, "sign_in", name)
+}
+
+export async function sendPasswordResetOtp(email: string) {
+  return sendOtp(email, "reset_password")
+}
+
+async function sendOtp(email: string, purpose: "sign_in" | "reset_password", name?: string) {
+  const response = await fetch(apiUrl("/api/crm/send-otp"), {
     method: "POST",
-    body: JSON.stringify({ email, name }),
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email, name, purpose }),
   })
+  const payload = (await response.json().catch(() => null)) as {
+    ok?: boolean
+    error?: string
+    mailed?: boolean
+    purpose?: string
+    devCode?: string
+    message?: string
+  }
+  if (!response.ok || payload?.ok === false) {
+    throw new Error(payload?.error || `Could not send code (${response.status})`)
+  }
+  return payload as { ok: true; mailed: boolean; purpose?: string; devCode?: string; message?: string }
 }
 
 export async function verifySignInOtp(email: string, code: string) {
@@ -122,6 +143,22 @@ export async function verifySignInOtp(email: string, code: string) {
   })
   persistSession(data.token, data.user)
   return data
+}
+
+export async function resetPasswordWithOtp(input: { email: string; code: string; password: string }) {
+  const data = await authFetch<AuthResult & { message?: string }>("reset-password", {
+    method: "POST",
+    body: JSON.stringify(input),
+  })
+  persistSession(data.token, data.user)
+  return data
+}
+
+export async function changePassword(input: { currentPassword: string; password: string }) {
+  return authFetch<{ ok: true; message: string }>("change-password", {
+    method: "POST",
+    body: JSON.stringify(input),
+  })
 }
 
 export async function inviteUser(input: {
