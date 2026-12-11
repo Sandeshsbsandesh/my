@@ -7,27 +7,31 @@ export function AboutPage() {
     <LegalDoc
       label="About"
       title="Who runs Zebriyo"
-      description="Zebriyo is the website-making brand of Infywe, based in Bengaluru, India. Here is the business information you can verify."
+      description="Zebriyo is operated by Zebriyo Digital Solutions in Bengaluru, India. Here is the business information you can verify."
       path="/about"
     >
-      <LegalBlock title="Brand and legal name">
+      <LegalBlock title="Brand and business name">
         <p>
-          <strong className="text-ink">Zebriyo</strong> is the public brand. The legal business name is{" "}
-          <strong className="text-ink">{site.legalName}</strong>.
+          <strong className="text-ink">Zebriyo</strong> is the public brand. The business name is{" "}
+          <strong className="text-ink">{site.legalName}</strong> — the same name on our{" "}
+          <strong className="text-ink">Google Business Profile</strong>.
         </p>
         <p>
-          We build affordable websites for businesses, Instagram creators, influencers, portfolios, schools,
-          colleges, clinics, hotels, and similar organisations.
+          We build digital products for Indian businesses: AI Sales Agent, digital marketing, custom software, and
+          done-for-you websites for creators, schools, clinics, hotels, and similar organisations.
         </p>
       </LegalBlock>
 
       <LegalBlock title="Registered details">
         <ul className="list-none space-y-2">
           <li>
-            <span className="text-muted">Legal name:</span> {site.legalName}
+            <span className="text-muted">Business name:</span> {site.legalName}
           </li>
           <li>
-            <span className="text-muted">Trade name:</span> {site.name}
+            <span className="text-muted">Brand:</span> {site.name}
+          </li>
+          <li>
+            <span className="text-muted">Google Business Profile:</span> {site.googleBusinessName}
           </li>
           <li>
             <span className="text-muted">GSTIN:</span> {gstinLabel()}

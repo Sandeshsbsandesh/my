@@ -28,7 +28,7 @@ export function Audiences() {
             <SectionLabel>Who it’s for</SectionLabel>
           </Reveal>
           <MaskHeading className="mt-2 font-serif text-[clamp(1.85rem,3vw,2.6rem)] leading-[0.98] tracking-[-0.03em]">
-            Affordable website maker
+            Done-for-you websites
             <br />
             for businesses, Instagram, and portfolios.
           </MaskHeading>

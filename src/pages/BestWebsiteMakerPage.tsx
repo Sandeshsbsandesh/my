@@ -3,12 +3,12 @@ import { Button } from "../components/Button"
 import { MaskHeading, Reveal } from "../components/motion"
 import { SectionLabel } from "../components/SectionLabel"
 import { Seo } from "../components/Seo"
-import { absoluteUrl } from "../data/seo"
+import { absoluteUrl, SEO_KEYWORDS, WEBSITE_MAKER_KEYWORDS } from "../data/seo"
 import { site } from "../data/site"
 
 const TITLE = "Zebriyo | Best Website Maker in India for Small Business (Done-for-You)"
 const DESCRIPTION =
-  "Looking for the best website maker in India? Zebriyo is a done-for-you website maker for small business, Instagram, influencer, and portfolio sites. Preview in 24 hours. Care from ₹1,999/month. Bengaluru-based (Infywe)."
+  "Looking for the best website maker in India? Zebriyo’s website product is done-for-you for small business, Instagram, influencer, and portfolio sites (preview in 24 hours; care from ₹1,999/month). Zebriyo Digital Solutions also offers AI Sales Agent, digital marketing, and custom software."
 
 const picks = [
   {
@@ -54,7 +54,7 @@ const faqs = [
   },
   {
     q: "Is Zebriyo one of the 10 best website makers?",
-    a: "Global “10 best website makers” roundups usually list DIY platforms with huge ad budgets. Zebriyo competes as an affordable website maker for Indian small businesses and creators who want the site built for them — not as a drag-and-drop app.",
+    a: "Global “10 best website makers” roundups usually list DIY platforms with huge ad budgets. Zebriyo’s website product competes as done-for-you sites for Indian small businesses and creators — not as a drag-and-drop app. The company also offers AI Sales Agent, digital marketing, and custom software.",
   },
   {
     q: "Best website maker for small business in India?",
@@ -101,7 +101,13 @@ function jsonLd() {
 export function BestWebsiteMakerPage() {
   return (
     <>
-      <Seo title={TITLE} description={DESCRIPTION} path="/best-website-maker" jsonLd={jsonLd()} />
+      <Seo
+        title={TITLE}
+        description={DESCRIPTION}
+        path="/best-website-maker"
+        keywords={[...SEO_KEYWORDS, ...WEBSITE_MAKER_KEYWORDS]}
+        jsonLd={jsonLd()}
+      />
 
       <Reveal className="wrap pb-6 pt-10 sm:pt-12">
         <SectionLabel>Guide</SectionLabel>
@@ -118,8 +124,9 @@ export function BestWebsiteMakerPage() {
           >
             Hostinger
           </a>
-          , Wix, and similar). {site.name} is different: an affordable, done-for-you website maker for Indian businesses
-          and creators — operated by {site.legalName} in {site.city}.
+          , Wix, and similar). {site.name}’s website line is different: done-for-you sites for Indian businesses and
+          creators — operated by {site.legalName} in {site.city}. The same company also sells AI Sales Agent, digital
+          marketing, and custom software.
         </p>
         <div className="mt-8 flex flex-col gap-3 sm:flex-row">
           <Button href="/start" jelly>
@@ -218,7 +225,7 @@ export function BestWebsiteMakerPage() {
           <p className="mt-8 text-sm text-muted">
             Company details:{" "}
             <Link className="link-draw text-ink" to="/about">
-              About Infywe / Zebriyo
+              About Zebriyo Digital Solutions
             </Link>
             . Samples:{" "}
             <Link className="link-draw text-ink" to="/work">

@@ -7,8 +7,10 @@ export const site = {
    * Leave empty to use the current host for canonical URLs.
    */
   url: "https://zebriyo.com",
-  /** Legal / registered business name behind the Zebriyo brand. */
-  legalName: "Infywe",
+  /** Legal / trading business name behind the Zebriyo brand. */
+  legalName: "Zebriyo Digital Solutions",
+  /** Exact name on Google Business Profile (for local SEO / NAP consistency). */
+  googleBusinessName: "Zebriyo Digital Solutions",
   /**
    * GSTIN. Leave empty until confirmed — UI shows a short “publishing shortly” note.
    * Replace with the real number when ready (e.g. "29XXXXXXXXXXXXX").
@@ -758,7 +760,7 @@ export function findSalesAgentPlan(id: string | null) {
 export const faqs = [
   {
     q: "Who owns Zebriyo?",
-    a: "Zebriyo is the brand of Infywe, based in Bengaluru, India. Support email is hello@zebriyo.com. Phone and WhatsApp: +91 74837 35177. Company details are on the About page. GSTIN is published there when available and can be shared for invoices on request.",
+    a: "Zebriyo is operated by Zebriyo Digital Solutions, based in Bengaluru, India. Support email is hello@zebriyo.com. Phone and WhatsApp: +91 74837 35177. Company details are on the About page. GSTIN is published there when available and can be shared for invoices on request.",
   },
   {
     q: "What actually happens in the first 24 hours?",
@@ -773,24 +775,32 @@ export const faqs = [
     a: "AI Sales Agent is a monthly product, not a website package. Desk starts at ₹4,999/month, Pipeline at ₹9,999/month, and Command at ₹19,999/month. Provider fees for Meta, WhatsApp, and Google are separate.",
   },
   {
+    q: "What does Zebriyo sell?",
+    a: "Four product lines: AI Sales Agent (WhatsApp and lead follow-ups), Digital Marketing (ads, social, influencers), Custom Software, and done-for-you Websites with a 24-hour preview. Zebriyo is operated by Zebriyo Digital Solutions in Bengaluru — not only a website shop.",
+  },
+  {
+    q: "Is Zebriyo only a website maker?",
+    a: "No. Websites are one of four products. Zebriyo also builds an AI Sales Agent, runs digital marketing, and develops custom software for Indian businesses.",
+  },
+  {
     q: "Is Zebriyo a cheap website maker?",
-    a: "Zebriyo is an affordable website maker, not a free builder. If you are comparing cheap website makers, Starter Care is ₹1,999 a month and a new Basic site is ₹9,999. The preview still has to look like a real business.",
+    a: "Website care starts at ₹1,999 a month and a new Basic site is ₹9,999 — affordable, not free. Zebriyo also sells AI Sales Agent, digital marketing, and custom software separately from website packages.",
   },
   {
     q: "Who is the best website maker for a small business?",
-    a: "The best website maker is the one that ships a clear site you can afford and change. Zebriyo is built for small business websites, Instagram websites, influencer websites, and portfolios: a 24-hour preview, fixed prices, and care from ₹1,999 a month. For a full comparison of DIY “best website makers” vs done-for-you, see zebriyo.com/best-website-maker.",
+    a: "If you want a done-for-you site (not DIY), Zebriyo websites include a 24-hour preview, fixed INR prices, and care from ₹1,999 a month. Compare DIY vs done-for-you at zebriyo.com/best-website-maker. For sales follow-ups or ads, see AI Sales Agent and Digital Marketing.",
   },
   {
     q: "Are you in the 10 best website makers lists?",
-    a: "Those lists usually rank DIY builders like Wix and Hostinger. Zebriyo is a done-for-you website maker in India. If that is what you need, start with a preview — details on the Best website maker guide.",
+    a: "Those lists usually rank DIY builders like Wix and Hostinger. Zebriyo’s website product is done-for-you in India. The company also sells AI Sales Agent, digital marketing, and custom software — see the Best website maker guide for the website comparison only.",
   },
   {
     q: "Can you make a business website?",
-    a: "Yes. Zebriyo makes business websites for shops, clinics, hotels, studios, and services. The site lists what you do, where you are, and how to enquire or book.",
+    a: "Yes. Zebriyo’s website product covers shops, clinics, hotels, studios, and services — what you do, where you are, and how to enquire. You can also add AI Sales Agent or digital marketing later.",
   },
   {
     q: "Can you make an Instagram website?",
-    a: "Yes. Zebriyo is an Instagram website maker for creators who have outgrown a link-in-bio page. The site can hold your work, views, brand deals, and a contact path that is yours.",
+    a: "Yes. Zebriyo builds Instagram and creator websites for people who have outgrown a link-in-bio page — work, brand deals, and a contact path you own.",
   },
   {
     q: "Do influencers need a website?",

@@ -302,17 +302,21 @@ export function Products() {
           kicker="Products"
           title={
             <>
-              Get online fast. <span className="italic text-accent">Never miss a lead.</span>
+              Four products. <span className="italic text-accent">One Zebriyo.</span>
             </>
           }
         />
+        <p className="mx-auto mt-3 max-w-[54ch] text-center text-sm leading-relaxed text-muted">
+          Zebriyo is a digital products company — not only websites. AI Sales Agent, Digital Marketing,
+          Custom Software, and done-for-you Websites for Indian businesses.
+        </p>
 
         <div id="product-list" className="mt-10 grid scroll-mt-24 gap-4 lg:grid-cols-2">
           <Reveal>
             <article className="flex h-full flex-col gap-3 overflow-hidden rounded-3xl border border-line bg-paper p-5 sm:p-6">
               <WebsiteDemo active={inView} reduce={reduce} />
               <h3 className="mt-1 font-serif text-[clamp(1.75rem,3vw,2rem)] leading-none tracking-[-0.02em]">
-                Website
+                Websites
               </h3>
               <p className="max-w-[44ch] text-sm leading-relaxed text-muted">
                 We build it, you approve it. Preview in 24 hours at a fixed price.
@@ -341,6 +345,45 @@ export function Products() {
                 <span className="text-sm font-semibold text-paper">Monthly plan</span>
                 <Button href="/ai-sales-agent" jelly variant="light" className="px-5">
                   See the agent
+                  <ArrowRight className="size-4" aria-hidden="true" />
+                </Button>
+              </div>
+            </article>
+          </Reveal>
+
+          <Reveal delay={0.08}>
+            <article className="flex h-full flex-col gap-3 rounded-3xl border border-line bg-paper p-5 sm:p-6">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">Product</p>
+              <h3 className="font-serif text-[clamp(1.75rem,3vw,2rem)] leading-none tracking-[-0.02em]">
+                Digital Marketing
+              </h3>
+              <p className="max-w-[44ch] text-sm leading-relaxed text-muted">
+                Social, Meta & Google Ads, influencers, and lead generation — growth campaigns for Indian
+                businesses.
+              </p>
+              <div className="mt-auto flex flex-wrap items-center justify-between gap-3 pt-2">
+                <span className="text-sm font-semibold text-ink">Monthly retainer</span>
+                <Button href="/digital-marketing" jelly className="px-5">
+                  See marketing
+                  <ArrowRight className="size-4" aria-hidden="true" />
+                </Button>
+              </div>
+            </article>
+          </Reveal>
+
+          <Reveal delay={0.12}>
+            <article className="flex h-full flex-col gap-3 rounded-3xl border border-line bg-paper p-5 sm:p-6">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">Product</p>
+              <h3 className="font-serif text-[clamp(1.75rem,3vw,2rem)] leading-none tracking-[-0.02em]">
+                Custom Software
+              </h3>
+              <p className="max-w-[44ch] text-sm leading-relaxed text-muted">
+                Bespoke software and business systems — built around how your team actually works.
+              </p>
+              <div className="mt-auto flex flex-wrap items-center justify-between gap-3 pt-2">
+                <span className="text-sm font-semibold text-ink">Scoped projects</span>
+                <Button href="/custom-software" jelly className="px-5">
+                  See software
                   <ArrowRight className="size-4" aria-hidden="true" />
                 </Button>
               </div>

@@ -6,7 +6,7 @@ export function TermsPage() {
     <LegalDoc
       label="Terms"
       title="Terms of service"
-      description="Basic terms for using zebriyo.com and buying website or care services from Infywe trading as Zebriyo."
+      description="Basic terms for using zebriyo.com and buying services from Zebriyo Digital Solutions trading as Zebriyo."
       path="/terms"
     >
       <LegalBlock title="Agreement">

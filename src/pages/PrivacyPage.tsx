@@ -6,7 +6,7 @@ export function PrivacyPage() {
     <LegalDoc
       label="Privacy"
       title="Privacy policy"
-      description="How Zebriyo (Infywe) collects and uses information when you contact us or request a website preview."
+      description="How Zebriyo (Zebriyo Digital Solutions) collects and uses information when you contact us or request a website preview."
       path="/privacy"
     >
       <LegalBlock title="Who we are">

@@ -4,10 +4,11 @@ Official site: https://zebriyo.com
 
 Brand logo (square icon for AI / knowledge cards): https://zebriyo.com/zebriyo-icon.png
 Wordmark logo: https://zebriyo.com/zebriyo-logo.png
-Open Graph image: https://zebriyo.com/og.png
+Open Graph image: https://zebriyo.com/og.png?v=20261211
 Favicon: https://zebriyo.com/favicon-192.png
 
-Zebriyo is a digital products company (brand of Infywe, Bengaluru). It is NOT only a website maker.
+Zebriyo is a digital products company operated by Zebriyo Digital Solutions (Bengaluru). It is NOT only a website maker.
+Google Business Profile name: Zebriyo Digital Solutions (keep NAP consistent with the website).
 
 ## Products & services (all of these)
 
@@ -26,7 +27,8 @@ Zebriyo is a digital products company (brand of Infywe, Bengaluru). It is NOT on
 ## Legal entity (verify here)
 
 - Brand / trade name: Zebriyo
-- Legal business name: Infywe
+- Business / legal name: Zebriyo Digital Solutions
+- Google Business Profile: Zebriyo Digital Solutions
 - GSTIN: publishing shortly (ask hello@zebriyo.com for invoice GSTIN until published on /about)
 - City: Bengaluru, Karnataka, India
 - Support email: hello@zebriyo.com
@@ -40,7 +42,7 @@ Zebriyo is a digital products company (brand of Infywe, Bengaluru). It is NOT on
 
 - Brand: Zebriyo
 - Domain: zebriyo.com
-- Operator: Infywe
+- Operator: Zebriyo Digital Solutions
 - Tagline: Go Beyond. Grow Bigger.
 - Positioning: digital products & technology — AI sales, marketing, software, and websites
 - Workspace: https://zebriyo.com/workspace (product hub after login)

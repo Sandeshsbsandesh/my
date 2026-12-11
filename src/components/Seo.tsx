@@ -1,6 +1,6 @@
 import { useEffect } from "react"
 import { publicUrl } from "../lib/publicUrl"
-import { HOME_TITLE, SEO_KEYWORDS, absoluteUrl } from "../data/seo"
+import { HOME_TITLE, OG_IMAGE, SEO_KEYWORDS, absoluteUrl } from "../data/seo"
 
 type SeoProps = {
   title: string
@@ -50,12 +50,13 @@ function upsertJsonLd(data: unknown) {
 
 export function Seo({ title, description, path, jsonLd, index = true, keywords }: SeoProps) {
   const packed = JSON.stringify(jsonLd ?? null)
-  const keywordList = keywords?.length ? [...SEO_KEYWORDS, ...keywords] : SEO_KEYWORDS
+  // Product pages pass their own keywords; do not merge global list (avoids “website maker” leaking everywhere).
+  const keywordList = keywords?.length ? keywords : SEO_KEYWORDS
   const keywordText = Array.from(new Set(keywordList)).join(", ")
 
   useEffect(() => {
     const url = absoluteUrl(path)
-    const image = absoluteUrl(publicUrl("og.png"))
+    const image = absoluteUrl(publicUrl(OG_IMAGE.replace(/^\//, "")))
     document.title = title
     document.documentElement.lang = "en-IN"
     upsertMeta("name", "description", description)

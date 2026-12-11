@@ -605,7 +605,7 @@ export function FeedbackPage() {
                   </svg>
                 </span>
                 <span className="text-[0.95rem] leading-snug text-ink">
-                  Yes — Zebriyo (Infywe) may use my feedback as a public testimonial on the website and marketing
+                  Yes — Zebriyo (Zebriyo Digital Solutions) may use my feedback as a public testimonial on the website and marketing
                   materials. I can email{" "}
                   <a className="underline decoration-line underline-offset-2" href="mailto:hello@zebriyo.com">
                     hello@zebriyo.com
@@ -628,7 +628,7 @@ export function FeedbackPage() {
               <Button type="submit" disabled={submitting}>
                 {submitting ? "Submitting…" : "Submit"}
               </Button>
-              <p className="text-xs text-muted">Zebriyo · Infywe</p>
+              <p className="text-xs text-muted">Zebriyo · Zebriyo Digital Solutions</p>
             </div>
           </form>
         )}

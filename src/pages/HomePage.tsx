@@ -77,6 +77,11 @@ export function HomePage() {
       <Seo title={HOME_TITLE} description={HOME_DESCRIPTION} path="/" jsonLd={jsonLd} />
       <Hero hold={!embedded && !armed} embed={embedded} />
       {showIntro && !reduce ? <SiteIntro onHero={startHero} onDone={finishIntro} /> : null}
+      <p className="sr-only">
+        Zebriyo is a digital products company in Bengaluru. Products and services: AI Sales Agent for
+        WhatsApp and lead follow-ups, Digital Marketing including Meta and Google Ads, Custom Software
+        development, and done-for-you Websites with a 24-hour preview and care from ₹1,999 per month.
+      </p>
       <Products />
       <NightShift />
       <Websites />
