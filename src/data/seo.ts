@@ -76,6 +76,20 @@ export const WEBSITE_MAKER_KEYWORDS = [
   "Zebriyo websites",
 ]
 
+/** Only for /best-marketing-agency and related guides — not homepage dump. */
+export const MARKETING_AGENCY_KEYWORDS = [
+  "best digital marketing agency India",
+  "best marketing agency Bengaluru",
+  "best marketing agency Bangalore",
+  "digital marketing agency Bengaluru",
+  "digital marketing agency Bangalore",
+  "top digital marketing agencies India",
+  "performance marketing agency India",
+  "social media marketing agency Bangalore",
+  "lead generation agency India",
+  "Zebriyo Digital Solutions marketing",
+]
+
 export const HOME_TITLE = "Zebriyo | AI Sales Agent, Digital Marketing, Custom Software & Websites India"
 export const HOME_DESCRIPTION =
   "Zebriyo Digital Solutions — AI sales agent, digital marketing agency in Bengaluru / Bangalore, custom software development, and done-for-you websites for Indian businesses. WhatsApp follow-up automation, lead generation, Meta & Google Ads, and website preview in 24 hours."
@@ -241,11 +255,12 @@ export function homeJsonLd() {
       "@context": "https://schema.org",
       "@type": "Organization",
       "@id": `${url}#organization`,
-      name: site.name,
+      // Legal name first so AI/search entity matching finds “Zebriyo Digital Solutions”.
+      name: site.legalName,
       alternateName: [
+        site.name,
         "Zebriyo",
         "Zebriyo.com",
-        site.legalName,
         site.googleBusinessName,
         "Zebriyo AI Sales Agent",
         "Zebriyo digital marketing",
@@ -253,6 +268,8 @@ export function homeJsonLd() {
         "Zebriyo websites",
       ],
       legalName: site.legalName,
+      disambiguatingDescription:
+        "Zebriyo Digital Solutions (brand: Zebriyo) operates zebriyo.com from Bengaluru, India. Not the same as similarly spelled brands such as Zybrio, Zeblio, Zephyro, or Zebrino marble products.",
       url,
       logo: {
         "@type": "ImageObject",
@@ -260,7 +277,7 @@ export function homeJsonLd() {
         contentUrl: absoluteUrl("/zebriyo-icon.png"),
         width: 512,
         height: 512,
-        caption: "Zebriyo logo",
+        caption: "Zebriyo Digital Solutions logo",
       },
       image: [absoluteUrl("/zebriyo-icon.png"), absoluteUrl(OG_IMAGE), absoluteUrl("/zebriyo-logo.png")],
       description: HOME_DESCRIPTION,
@@ -275,7 +292,13 @@ export function homeJsonLd() {
         addressCountry: "IN",
       },
       areaServed: ["IN", "Worldwide"],
-      brand: { "@type": "Brand", name: site.name },
+      sameAs: [
+        "https://www.instagram.com/zebriyo.co/",
+        absoluteUrl("/about"),
+        absoluteUrl("/llms.txt"),
+        absoluteUrl("/blog"),
+      ],
+      brand: { "@type": "Brand", name: site.name, url },
       contactPoint: {
         "@type": "ContactPoint",
         contactType: "customer support",
@@ -288,6 +311,7 @@ export function homeJsonLd() {
         "AI sales agent",
         "Sales follow-up automation",
         "WhatsApp CRM",
+        "Digital marketing agency",
         "Digital marketing services",
         "Performance marketing",
         "Custom software development",

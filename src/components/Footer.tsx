@@ -21,8 +21,8 @@ export function Footer() {
         <div>
           <Logo size="footer" />
           <p className="mt-4 max-w-xs text-sm text-ink-soft">
-            Zebriyo builds digital products and technology — websites, AI sales automation, and tools that move
-            businesses forward.
+            {site.legalName} builds digital products — AI sales, digital marketing, custom software, and websites —
+            under the Zebriyo brand.
           </p>
           <p className="mt-3 max-w-xs text-sm text-muted">
             Operated by {site.legalName} · {site.city}

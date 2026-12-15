@@ -3,7 +3,10 @@ import { RequireAuth } from "./components/app/RequireAuth"
 import { Layout } from "./components/Layout"
 import { AboutPage } from "./pages/AboutPage"
 import { AiSalesAgentPage } from "./pages/AiSalesAgentPage"
+import { BestMarketingAgencyPage } from "./pages/BestMarketingAgencyPage"
 import { BestWebsiteMakerPage } from "./pages/BestWebsiteMakerPage"
+import { BlogIndexPage } from "./pages/BlogIndexPage"
+import { BlogPostPage } from "./pages/BlogPostPage"
 import { CrmPage } from "./pages/CrmPage"
 import { CustomSoftwarePage } from "./pages/CustomSoftwarePage"
 import { DigitalMarketingPage } from "./pages/DigitalMarketingPage"
@@ -70,6 +73,9 @@ export default function App() {
           <Route path="/feedback" element={<FeedbackPage />} />
           <Route path="/about" element={<AboutPage />} />
           <Route path="/best-website-maker" element={<BestWebsiteMakerPage />} />
+          <Route path="/best-marketing-agency" element={<BestMarketingAgencyPage />} />
+          <Route path="/blog" element={<BlogIndexPage />} />
+          <Route path="/blog/:slug" element={<BlogPostPage />} />
           <Route path="/ai-sales-agent" element={<AiSalesAgentPage />} />
           <Route path="/custom-software" element={<CustomSoftwarePage />} />
           <Route path="/digital-marketing" element={<DigitalMarketingPage />} />

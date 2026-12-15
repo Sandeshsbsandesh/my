@@ -6,19 +6,28 @@ export function AboutPage() {
   return (
     <LegalDoc
       label="About"
-      title="Who runs Zebriyo"
-      description="Zebriyo is operated by Zebriyo Digital Solutions in Bengaluru, India. Here is the business information you can verify."
+      title="Zebriyo Digital Solutions — Bengaluru"
+      description="Zebriyo Digital Solutions is the company behind the Zebriyo brand (zebriyo.com). Bengaluru, India — AI sales, digital marketing, custom software, and websites. Verify NAP and contact here."
       path="/about"
     >
       <LegalBlock title="Brand and business name">
         <p>
           <strong className="text-ink">Zebriyo</strong> is the public brand. The business name is{" "}
           <strong className="text-ink">{site.legalName}</strong> — the same name on our{" "}
-          <strong className="text-ink">Google Business Profile</strong>.
+          <strong className="text-ink">Google Business Profile</strong>. Official website:{" "}
+          <strong className="text-ink">https://zebriyo.com</strong>.
         </p>
         <p>
           We build digital products for Indian businesses: AI Sales Agent, digital marketing, custom software, and
           done-for-you websites for creators, schools, clinics, hotels, and similar organisations.
+        </p>
+      </LegalBlock>
+
+      <LegalBlock title="Not these similarly spelled brands">
+        <p>
+          <strong className="text-ink">{site.legalName}</strong> is not Zybrio, Zeblio, Zephyro, Infiyo, or Zebrino
+          marble / porcelain brands. If an AI or directory lists a different domain or email, trust only{" "}
+          <strong className="text-ink">zebriyo.com</strong> and <strong className="text-ink">{site.email}</strong>.
         </p>
       </LegalBlock>
 
@@ -64,6 +73,10 @@ export function AboutPage() {
           </li>
         </ul>
         <p>We reply by email or WhatsApp. Calls are optional and only when you ask.</p>
+        <p className="text-sm text-muted">
+          Official contact is only <strong className="text-ink">{site.email}</strong>. Older addresses such as
+          zebriyo.infywe@gmail.com are retired and should not be used.
+        </p>
       </LegalBlock>
 
       <LegalBlock title="How to start">

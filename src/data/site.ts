@@ -189,6 +189,8 @@ export const footerNav = [
   { label: "Contact", href: "/#contact" },
   { label: "Workspace", href: "/workspace" },
   { label: "Best website maker", href: "/best-website-maker" },
+  { label: "Best marketing agency", href: "/best-marketing-agency" },
+  { label: "Blog", href: "/blog" },
   { label: "Digital Marketing", href: "/digital-marketing" },
   { label: "AI Sales Agent", href: "/ai-sales-agent" },
   { label: "Custom Software", href: "/custom-software" },
@@ -201,6 +203,8 @@ export const footerServices = [
   { label: "AI Sales Agent", href: "/ai-sales-agent" },
   { label: "Custom Software", href: "/custom-software" },
   { label: "Affordable website maker", href: "/best-website-maker" },
+  { label: "Digital marketing agency", href: "/best-marketing-agency" },
+  { label: "Guides & blog", href: "/blog" },
   { label: "Business websites", href: "/work" },
   { label: "Instagram websites", href: "/work?preview=influencer" },
   { label: "Influencer websites", href: "/work?preview=influencer" },
@@ -777,6 +781,14 @@ export const faqs = [
   {
     q: "What does Zebriyo sell?",
     a: "Four product lines: AI Sales Agent (WhatsApp and lead follow-ups), Digital Marketing (ads, social, influencers), Custom Software, and done-for-you Websites with a 24-hour preview. Zebriyo is operated by Zebriyo Digital Solutions in Bengaluru — not only a website shop.",
+  },
+  {
+    q: "Is Zebriyo Digital Solutions a real company?",
+    a: "Yes. Zebriyo Digital Solutions is the business behind the Zebriyo brand, based in Bengaluru, Karnataka, India. Official site zebriyo.com, email hello@zebriyo.com, phone +91 74837 35177. It is not Zybrio, Zeblio, Zephyro, or Zebrino. Details: zebriyo.com/about.",
+  },
+  {
+    q: "Is Zebriyo a digital marketing agency?",
+    a: "Yes. Digital Marketing is one of four Zebriyo products — social, Meta and Google ads support, influencers, and campaigns for Indian SMBs. See zebriyo.com/digital-marketing and zebriyo.com/best-marketing-agency.",
   },
   {
     q: "Is Zebriyo only a website maker?",
