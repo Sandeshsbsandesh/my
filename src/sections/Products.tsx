@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { useInView, useReducedMotion } from "framer-motion"
-import { ArrowRight } from "lucide-react"
+import { ArrowRight, Code2, Megaphone } from "lucide-react"
 import { Button } from "../components/Button"
 import { Reveal } from "../components/motion"
 import { SectionHead } from "../components/SectionHead"
@@ -285,6 +285,30 @@ function AgentDemo({ active, reduce }: { active: boolean; reduce: boolean }) {
   )
 }
 
+function ProductNo({ n, dark = false }: { n: string; dark?: boolean }) {
+  return (
+    <div className="mb-1 flex items-center justify-between gap-3">
+      <p
+        className={cn(
+          "font-serif text-[clamp(2.4rem,4vw,3rem)] leading-none tracking-[-0.04em]",
+          dark ? "text-paper/20" : "text-ink/[0.12]",
+        )}
+        aria-hidden="true"
+      >
+        {n}
+      </p>
+      <p
+        className={cn(
+          "text-[11px] font-semibold uppercase tracking-[0.16em]",
+          dark ? "text-[#ff8f70]" : "text-accent",
+        )}
+      >
+        Product {n.replace(/^0/, "")}
+      </p>
+    </div>
+  )
+}
+
 /** Animated dual-product section — website build + AI agent approve loop. */
 export function Products() {
   const reduce = useReducedMotion() ?? false
@@ -305,15 +329,13 @@ export function Products() {
               Four products. <span className="italic text-accent">One Zebriyo.</span>
             </>
           }
+          lede="Websites, AI Sales Agent, Digital Marketing, and Custom Software — built for Indian businesses."
         />
-        <p className="mx-auto mt-3 max-w-[54ch] text-center text-sm leading-relaxed text-muted">
-          Zebriyo is a digital products company — not only websites. AI Sales Agent, Digital Marketing,
-          Custom Software, and done-for-you Websites for Indian businesses.
-        </p>
 
         <div id="product-list" className="mt-10 grid scroll-mt-24 gap-4 lg:grid-cols-2">
           <Reveal>
             <article className="flex h-full flex-col gap-3 overflow-hidden rounded-3xl border border-line bg-paper p-5 sm:p-6">
+              <ProductNo n="01" />
               <WebsiteDemo active={inView} reduce={reduce} />
               <h3 className="mt-1 font-serif text-[clamp(1.75rem,3vw,2rem)] leading-none tracking-[-0.02em]">
                 Websites
@@ -333,6 +355,7 @@ export function Products() {
 
           <Reveal delay={0.04}>
             <article className="flex h-full flex-col gap-3 overflow-hidden rounded-3xl bg-night p-5 text-paper sm:p-6">
+              <ProductNo n="02" dark />
               <AgentDemo active={inView} reduce={reduce} />
               <h3 className="mt-1 font-serif text-[clamp(1.75rem,3vw,2rem)] leading-none tracking-[-0.02em]">
                 AI Sales Agent
@@ -352,9 +375,15 @@ export function Products() {
           </Reveal>
 
           <Reveal delay={0.08}>
-            <article className="flex h-full flex-col gap-3 rounded-3xl border border-line bg-paper p-5 sm:p-6">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">Product</p>
-              <h3 className="font-serif text-[clamp(1.75rem,3vw,2rem)] leading-none tracking-[-0.02em]">
+            <article className="flex h-full flex-col gap-3 overflow-hidden rounded-3xl border border-line bg-paper p-5 sm:p-6">
+              <ProductNo n="03" />
+              <div
+                className="grid size-12 place-items-center rounded-2xl bg-[#F04420]/10 text-accent"
+                aria-hidden="true"
+              >
+                <Megaphone className="size-5" strokeWidth={1.75} />
+              </div>
+              <h3 className="mt-1 font-serif text-[clamp(1.75rem,3vw,2rem)] leading-none tracking-[-0.02em]">
                 Digital Marketing
               </h3>
               <p className="max-w-[44ch] text-sm leading-relaxed text-muted">
@@ -372,9 +401,15 @@ export function Products() {
           </Reveal>
 
           <Reveal delay={0.12}>
-            <article className="flex h-full flex-col gap-3 rounded-3xl border border-line bg-paper p-5 sm:p-6">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">Product</p>
-              <h3 className="font-serif text-[clamp(1.75rem,3vw,2rem)] leading-none tracking-[-0.02em]">
+            <article className="flex h-full flex-col gap-3 overflow-hidden rounded-3xl border border-line bg-paper p-5 sm:p-6">
+              <ProductNo n="04" />
+              <div
+                className="grid size-12 place-items-center rounded-2xl bg-ink/[0.06] text-ink"
+                aria-hidden="true"
+              >
+                <Code2 className="size-5" strokeWidth={1.75} />
+              </div>
+              <h3 className="mt-1 font-serif text-[clamp(1.75rem,3vw,2rem)] leading-none tracking-[-0.02em]">
                 Custom Software
               </h3>
               <p className="max-w-[44ch] text-sm leading-relaxed text-muted">

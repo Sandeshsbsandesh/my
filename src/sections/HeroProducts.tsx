@@ -385,10 +385,40 @@ function SuiteIcon({ kind }: { kind: (typeof SUITE)[number]["icon"] }) {
 export function HeroProducts({ run, previewHref }: { run: boolean; previewHref: string }) {
   const reduce = useReducedMotion()
   const [cycle, setCycle] = useState(0)
+  /** Extra top shift on short mobile viewports (Android 3-button nav shrinks height). */
+  const [suiteShift, setSuiteShift] = useState(0)
 
   useEffect(() => {
     if (run) setCycle((c) => c + 1)
   }, [run])
+
+  useEffect(() => {
+    const measure = () => {
+      const w = window.innerWidth
+      if (w >= 1024) {
+        setSuiteShift(0)
+        return
+      }
+      const h = window.visualViewport?.height ?? window.innerHeight
+      // Tall / fullscreen / gesture nav → little or no shift. Short usable height → pull suite down.
+      const ratio = h / Math.max(w, 1)
+      let shift = 0
+      if (h <= 780) shift = 12
+      if (h <= 720) shift = 20
+      if (h <= 680) shift = 28
+      if (h <= 640) shift = 36
+      // Compact portrait (button nav often lands here): add a bit more from ratio
+      if (ratio < 1.85) shift += Math.round((1.85 - ratio) * 22)
+      setSuiteShift(Math.min(48, Math.max(0, shift)))
+    }
+    measure()
+    window.addEventListener("resize", measure, { passive: true })
+    window.visualViewport?.addEventListener("resize", measure)
+    return () => {
+      window.removeEventListener("resize", measure)
+      window.visualViewport?.removeEventListener("resize", measure)
+    }
+  }, [])
 
   const word = (w: string, i: number) => (
     <span key={`${w}-${i}`} className="mr-[0.22em] inline-block overflow-hidden pb-[0.08em] align-top">
@@ -404,8 +434,11 @@ export function HeroProducts({ run, previewHref }: { run: boolean; previewHref: 
   )
 
   return (
-    <div className="absolute inset-x-0 top-0 bottom-[6.75rem] flex items-center">
-      <div className="wrap grid w-full items-center gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-10">
+    <div
+      className="hero-suite-stage absolute inset-x-0 top-0 bottom-[6.75rem] flex items-start lg:items-center"
+      style={{ paddingTop: suiteShift ? `calc(0.35rem + ${suiteShift}px)` : undefined }}
+    >
+      <div className="wrap grid w-full items-start gap-8 pt-1 lg:items-center lg:gap-10 lg:pt-0 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
         <div key={cycle}>
           <motion.div
             className="max-w-xl"

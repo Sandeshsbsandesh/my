@@ -522,7 +522,13 @@ export function Hero({ hold = false, embed = false }: { hold?: boolean; embed?: 
   const previewHref = business.trim() ? `/start?name=${encodeURIComponent(business.trim())}` : "/start"
 
   return (
-    <section id="hero" className={cn("scroll-mt-24 relative min-h-[calc(100svh-4rem-1px)] overflow-hidden", (play || reduce) && "hero-ready")}>
+    <section
+      id="hero"
+      className={cn(
+        "scroll-mt-24 relative min-h-[calc(100svh-4rem-1px)] overflow-hidden supports-[height:100dvh]:min-h-[calc(100dvh-4rem-1px)]",
+        (play || reduce) && "hero-ready",
+      )}
+    >
       {SCENES.map((scene, index) => {
         const visible = index === shown || index === settled
         return (
