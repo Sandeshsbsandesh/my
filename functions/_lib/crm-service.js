@@ -43,10 +43,10 @@ async function ensureTemplateSequence(sql, orgId, template, makeDefault = false)
     where organization_id = ${orgId} and template_key = ${template.key}
     limit 1
   `
-  if (existing[0]) {
-    await syncTemplateSteps(sql, orgId, existing[0].id, template.steps)
-    return existing[0]
-  }
+  // Existing templates: do NOT re-upsert every step on each request.
+  // Each Neon HTTP call is a Cloudflare Worker subrequest; syncing ~40 steps
+  // per page load blows the subrequest limit on /crm leads and similar routes.
+  if (existing[0]) return existing[0]
 
   const [sequence] = await sql`
     insert into followup_sequences (
@@ -63,6 +63,19 @@ async function ensureTemplateSequence(sql, orgId, template, makeDefault = false)
   `
   await syncTemplateSteps(sql, orgId, sequence.id, template.steps)
   return sequence
+}
+
+/** Single-query org lookup for read paths (no template provisioning). */
+export async function resolveOrg(sql, slug = DEFAULT_ORG) {
+  const orgs = await sql`
+    select id, name, slug, timezone from organizations where slug = ${slug} limit 1
+  `
+  if (!orgs[0]) {
+    const err = new Error(`Organization not found: ${slug}`)
+    err.status = 404
+    throw err
+  }
+  return orgs[0]
 }
 
 function titleFromSlug(slug) {
@@ -338,27 +351,29 @@ export async function resetSequenceToTemplate(env = {}, sequenceId, slug = DEFAU
   return getSequenceDetail(env, sequenceId, slug)
 }
 
-function draftEmail({ orgName, contactName, organisationName, promptKey, stepLabel }) {
+function draftEmail({ orgName, contactName, organisationName, promptKey, stepLabel, streamName }) {
   const who = contactName || "there"
   const company = organisationName || "your organisation"
   const focus = stepLabel || LABEL_MAP.get(promptKey) || promptKey
+  const stream = String(streamName || "").trim()
+  const streamBit = stream ? ` (${stream})` : ""
   const subjects = {
-    intro: `Helping simplify ${company}'s operations`,
-    followup_1: `Following up with ${company}`,
-    features: `What we can do for ${company}`,
-    success_story: `How teams like ${company} get results`,
-    demo: `Short product demonstration for ${company}?`,
+    intro: `Helping simplify ${company}'s operations${streamBit}`,
+    followup_1: `Following up with ${company}${streamBit}`,
+    features: stream ? `How ${stream} can help ${company}` : `What we can do for ${company}`,
+    success_story: `How teams like ${company} get results${streamBit}`,
+    demo: stream ? `Short ${stream} walkthrough for ${company}?` : `Short product demonstration for ${company}?`,
     final: `Checking in one last time — ${company}`,
     nurture: `Staying in touch with ${company}`,
-    value_bump: `A quick idea for ${company}`,
+    value_bump: stream ? `A quick ${stream} idea for ${company}` : `A quick idea for ${company}`,
     social_proof: `Teams like ${company} are seeing results`,
     breakup: `Should I close the loop, ${who}?`,
-    demo_invite: `Book a walkthrough for ${company}`,
+    demo_invite: stream ? `Book a ${stream} walkthrough for ${company}` : `Book a walkthrough for ${company}`,
     demo_reminder: `Still open for a short demo?`,
-    case_study: `A case study relevant to ${company}`,
+    case_study: stream ? `A ${stream} case study for ${company}` : `A case study relevant to ${company}`,
     event_thanks: `Great meeting you — next step for ${company}`,
     recap: `Recap + suggested next step`,
-    assets: `Resources for ${company}`,
+    assets: stream ? `${stream} resources for ${company}` : `Resources for ${company}`,
     check_in: `Checking in with ${company}`,
     whats_new: `What’s new since we last spoke`,
     offer: `Something that may help ${company}`,
@@ -371,7 +386,7 @@ function draftEmail({ orgName, contactName, organisationName, promptKey, stepLab
     tip_2: `Another tip worth trying`,
     guide: `A deeper guide for your team`,
   }
-  const subject = subjects[promptKey] || `${focus} — ${company}`
+  const subject = subjects[promptKey] || `${focus} — ${company}${streamBit}`
   const body = [
     `Hello ${who},`,
     "",
@@ -379,13 +394,98 @@ function draftEmail({ orgName, contactName, organisationName, promptKey, stepLab
     "",
     `This is a contextual follow-up from ${orgName} for ${company}.`,
     `Focus for this step: ${focus}.`,
+    stream ? `This note is tailored for your interest in ${stream}.` : "",
     "",
     "Would you be open to a short conversation this week?",
     "",
     "Regards,",
     `${orgName} Team`,
-  ].join("\n")
+  ]
+    .filter((line, i, arr) => !(line === "" && arr[i - 1] === ""))
+    .join("\n")
   return { subject, body }
+}
+
+function renderEmailTemplate(text, vars = {}) {
+  return String(text || "").replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, key) => {
+    const map = {
+      "lead.name": vars.contactName || "",
+      "lead.email": vars.email || "",
+      org: vars.organisationName || vars.orgName || "",
+      stream: vars.streamName || "your services",
+      last_reply: vars.last_reply || "",
+      stage: vars.stage || "",
+      source: vars.source || "",
+    }
+    return map[key] != null && map[key] !== "" ? map[key] : `{{${key}}}`
+  })
+}
+
+function pickStreamVariantConfig(config = {}, streamId = null) {
+  const variants =
+    config.streamVariants && typeof config.streamVariants === "object" ? config.streamVariants : {}
+  if (streamId && variants[streamId] && typeof variants[streamId] === "object") {
+    return {
+      ...config,
+      subject: variants[streamId].subject != null ? variants[streamId].subject : config.subject,
+      body: variants[streamId].body != null ? variants[streamId].body : config.body,
+    }
+  }
+  return config
+}
+
+/** Prefer graph email copy (with stream variants); fall back to draftEmail. */
+async function resolveJobEmailDraft(sql, job) {
+  const fallback = () =>
+    draftEmail({
+      orgName: job.org_name,
+      contactName: job.contact_name,
+      organisationName: job.organisation_name,
+      promptKey: job.prompt_key,
+      stepLabel: job.label || LABEL_MAP.get(job.prompt_key) || job.prompt_key,
+      streamName: job.stream_name,
+    })
+
+  if (!job.sequence_id) return fallback()
+
+  const rows = await sql`
+    select graph_json
+    from followup_sequences
+    where id = ${job.sequence_id} and organization_id = ${job.organization_id}
+    limit 1
+  `
+  const graph = rows[0]?.graph_json
+  const nodes = Array.isArray(graph?.nodes) ? graph.nodes : []
+  if (!nodes.length) return fallback()
+
+  const emailNodes = nodes.filter((n) => n.type === "email" || n.type === "whatsapp")
+  let node =
+    emailNodes.find(
+      (n) => String(n.data?.config?.promptKey || "") === String(job.prompt_key || ""),
+    ) || null
+  if (!node && job.step_order != null) {
+    const idx = Math.max(0, Number(job.step_order) - 1)
+    node = emailNodes[idx] || null
+  }
+  if (!node?.data?.config) return fallback()
+
+  const cfg = pickStreamVariantConfig(node.data.config, job.stream_id || null)
+  const subjectRaw = String(cfg.subject || "").trim()
+  const bodyRaw = String(cfg.body || "").trim()
+  if (!subjectRaw && !bodyRaw) return fallback()
+
+  const vars = {
+    contactName: job.contact_name,
+    organisationName: job.organisation_name,
+    orgName: job.org_name,
+    email: job.contact_email,
+    streamName: job.stream_name,
+  }
+  const fallbackDraft = fallback()
+  return {
+    subject: renderEmailTemplate(subjectRaw || fallbackDraft.subject, vars),
+    body: renderEmailTemplate(bodyRaw || fallbackDraft.body, vars),
+  }
 }
 
 export async function getOverview(env = {}, slug = DEFAULT_ORG, options = {}) {
@@ -435,77 +535,516 @@ export async function getOverview(env = {}, slug = DEFAULT_ORG, options = {}) {
   }
 }
 
-export async function listLeads(env = {}, slug = DEFAULT_ORG, limit = 50) {
+export async function listLeads(env = {}, slug = DEFAULT_ORG, limit = 50, orgHint = null) {
   const sql = sqlClient(env)
-  const { org } = await ensureTenant(sql, slug)
-  const leads = await sql`
+  // Prefer org from auth (already loaded) — avoid ensureTenant's multi-query bootstrap.
+  const org = orgHint?.id ? orgHint : await resolveOrg(sql, slug)
+  const rawLimit = String(limit || "50").trim().toLowerCase()
+  const wantAll = rawLimit === "all" || rawLimit === "0"
+  const capped = wantAll
+    ? 5000
+    : Math.min(Math.max(Number(rawLimit) || 50, 1), 5000)
+  const [countRows, leads] = await Promise.all([
+    sql`select count(*)::int as total from leads where organization_id = ${org.id}`,
+    sql`
+      select
+        l.id,
+        l.organisation_name,
+        l.category,
+        l.source,
+        l.source_channel,
+        l.source_detail,
+        l.notes,
+        l.assigned_user_id,
+        l.stream_id,
+        l.stage,
+        l.status,
+        l.automation_paused,
+        l.created_at,
+        c.full_name as contact_name,
+        c.email as contact_email,
+        c.phone as contact_phone,
+        au.name as assigned_name,
+        au.email as assigned_email,
+        st.name as stream_name,
+        (
+          select json_build_object(
+            'id', j.id,
+            'scheduled_at', j.scheduled_at,
+            'status', j.status,
+            'prompt_key', s.prompt_key
+          )
+          from scheduled_jobs j
+          left join sequence_steps s on s.id = j.step_id
+          where j.lead_id = l.id and j.status = 'pending'
+          order by j.scheduled_at asc
+          limit 1
+        ) as next_job
+      from leads l
+      left join lateral (
+        select full_name, email, phone
+        from lead_contacts
+        where lead_id = l.id
+        order by is_primary desc, created_at asc
+        limit 1
+      ) c on true
+      left join app_users au on au.id = l.assigned_user_id
+      left join org_streams st on st.id = l.stream_id
+      where l.organization_id = ${org.id}
+      order by l.created_at desc
+      limit ${capped}
+    `,
+  ])
+  const total = Number(countRows[0]?.total || 0)
+  return {
+    org,
+    leads,
+    total,
+    limit: capped,
+    truncated: total > leads.length,
+  }
+}
+
+export async function getLead(env = {}, leadId, slug = DEFAULT_ORG, orgHint = null) {
+  const sql = sqlClient(env)
+  const org = orgHint?.id ? orgHint : await resolveOrg(sql, slug)
+  const id = String(leadId || "").trim()
+  if (!id) throw new Error("lead id required")
+  const rows = await sql`
     select
       l.id,
       l.organisation_name,
+      l.website,
+      l.industry,
       l.category,
       l.source,
       l.source_channel,
       l.source_detail,
       l.notes,
+      l.custom_fields,
       l.assigned_user_id,
+      l.stream_id,
       l.stage,
       l.status,
       l.automation_paused,
+      l.opted_in_whatsapp,
+      l.opted_in_email,
+      l.utm_source,
+      l.utm_campaign,
       l.created_at,
+      l.updated_at,
+      c.id as contact_id,
       c.full_name as contact_name,
       c.email as contact_email,
       c.phone as contact_phone,
       au.name as assigned_name,
       au.email as assigned_email,
-      (
-        select json_build_object(
-          'id', j.id,
-          'scheduled_at', j.scheduled_at,
-          'status', j.status,
-          'prompt_key', s.prompt_key
-        )
-        from scheduled_jobs j
-        left join sequence_steps s on s.id = j.step_id
-        where j.lead_id = l.id and j.status = 'pending'
-        order by j.scheduled_at asc
-        limit 1
-      ) as next_job
+      st.name as stream_name
     from leads l
     left join lateral (
-      select full_name, email, phone
+      select id, full_name, email, phone
       from lead_contacts
       where lead_id = l.id
       order by is_primary desc, created_at asc
       limit 1
     ) c on true
     left join app_users au on au.id = l.assigned_user_id
-    where l.organization_id = ${org.id}
-    order by l.created_at desc
-    limit ${Math.min(Math.max(Number(limit) || 50, 1), 200)}
+    left join org_streams st on st.id = l.stream_id
+    where l.organization_id = ${org.id} and l.id = ${id}
+    limit 1
   `
-  return { org, leads }
+  if (!rows[0]) {
+    const err = new Error("Lead not found")
+    err.status = 404
+    throw err
+  }
+  return { org, lead: rows[0] }
 }
 
-export async function createLead(env = {}, payload = {}, slug = DEFAULT_ORG) {
+export async function updateLead(env = {}, leadId, payload = {}, slug = DEFAULT_ORG, orgHint = null) {
   const sql = sqlClient(env)
-  const tenant = await ensureTenant(sql, slug)
+  const org = orgHint?.id ? orgHint : await resolveOrg(sql, slug)
+  const id = String(leadId || "").trim()
+  if (!id) throw new Error("lead id required")
+
+  const existing = await sql`
+    select l.id, c.id as contact_id
+    from leads l
+    left join lateral (
+      select id from lead_contacts where lead_id = l.id order by is_primary desc, created_at asc limit 1
+    ) c on true
+    where l.organization_id = ${org.id} and l.id = ${id}
+    limit 1
+  `
+  if (!existing[0]) {
+    const err = new Error("Lead not found")
+    err.status = 404
+    throw err
+  }
+
+  const organisationName = String(payload.organisationName || payload.organisation_name || "").trim()
+  const contactName =
+    String(payload.contactName || payload.contact_name || "").trim() || organisationName || "Contact"
+  const email = String(payload.email || "").trim().toLowerCase()
+  const phone = String(payload.phone || "").trim()
+  const notes = String(payload.notes || "").trim()
+  const sourceDetail = String(payload.sourceDetail || payload.source_detail || "").trim()
+  const sourceChannel = String(payload.sourceChannel || payload.source_channel || payload.source || "").trim()
+  const website = String(payload.website || "").trim()
+  const industry = String(payload.industry || payload.sector || "").trim()
+  const category = String(payload.category || payload.leadService || payload.lead_service || "").trim()
+  const city = String(payload.city || "").trim()
+  const state = String(payload.state || "").trim()
+  const alsoPitch = String(payload.alsoPitch || payload.also_pitch || "").trim()
+  const assignedUserId = String(payload.assignedUserId || payload.assigned_user_id || "").trim() || null
+  const streamRaw = String(payload.streamId || payload.stream_id || payload.stream || "").trim()
+  const streamId = !streamRaw || /^all(\s+streams)?$/i.test(streamRaw) ? null : streamRaw
+  const stage = String(payload.stage || "").trim()
+  const status = String(payload.status || "").trim()
+
+  if (!organisationName) throw new Error("Company / organisation name is required")
+  if (email && !email.includes("@")) throw new Error("A valid email is required")
+
+  if (assignedUserId) {
+    const member = await sql`
+      select m.user_id from organization_members m
+      where m.organization_id = ${org.id} and m.user_id = ${assignedUserId}
+      limit 1
+    `
+    if (!member[0]) throw new Error("Assigned user is not a member of this workspace")
+  }
+
+  if (streamId) {
+    const streamRow = await sql`
+      select id from org_streams
+      where organization_id = ${org.id} and id = ${streamId} and is_active = true
+      limit 1
+    `
+    if (!streamRow[0]) throw new Error("Selected stream was not found in this workspace")
+  }
+
+  if (email) {
+    const dup = await sql`
+      select lc.id from lead_contacts lc
+      where lc.organization_id = ${org.id}
+        and lower(lc.email) = ${email}
+        and lc.lead_id <> ${id}
+      limit 1
+    `
+    if (dup[0]) throw new Error("Another lead already uses this email")
+  }
+
+  const customFields = {
+    ...(city ? { city } : {}),
+    ...(state ? { state } : {}),
+    ...(alsoPitch ? { also_pitch: alsoPitch } : {}),
+  }
+
+  await sql`
+    update leads
+    set
+      organisation_name = ${organisationName},
+      website = coalesce(nullif(${website || null}, ''), website),
+      industry = coalesce(nullif(${industry || null}, ''), industry),
+      category = coalesce(nullif(${category || null}, ''), category),
+      notes = ${notes || null},
+      source = ${sourceChannel || null},
+      source_channel = ${sourceChannel || null},
+      source_detail = ${sourceDetail || null},
+      assigned_user_id = ${assignedUserId},
+      stream_id = ${streamId},
+      custom_fields = coalesce(custom_fields, '{}'::jsonb) || ${JSON.stringify(customFields)}::jsonb,
+      stage = coalesce(nullif(${stage || null}, ''), stage),
+      status = coalesce(nullif(${status || null}, ''), status),
+      updated_at = now()
+    where id = ${id} and organization_id = ${org.id}
+  `
+
+  if (existing[0].contact_id) {
+    await sql`
+      update lead_contacts
+      set
+        full_name = ${contactName},
+        email = ${email || null},
+        phone = ${phone || null},
+        updated_at = now()
+      where id = ${existing[0].contact_id} and organization_id = ${org.id}
+    `
+  }
+
+  return getLead(env, id, slug, org)
+}
+
+export async function deleteLead(env = {}, leadId, slug = DEFAULT_ORG, orgHint = null) {
+  const sql = sqlClient(env)
+  const org = orgHint?.id ? orgHint : await resolveOrg(sql, slug)
+  const id = String(leadId || "").trim()
+  if (!id) throw new Error("lead id required")
+
+  const deleted = await sql`
+    delete from leads
+    where organization_id = ${org.id} and id = ${id}
+    returning id
+  `
+  if (!deleted[0]) {
+    const err = new Error("Lead not found")
+    err.status = 404
+    throw err
+  }
+  return { org, deleted: true, id }
+}
+
+function isAllStreamValue(raw) {
+  const v = String(raw || "").trim()
+  return !v || /^all(\s+streams?)?$/i.test(v)
+}
+
+function normalizeStreamText(value) {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+}
+
+function splitStreamHints(...parts) {
+  const out = []
+  for (const part of parts) {
+    const raw = String(part || "").trim()
+    if (!raw) continue
+    for (const piece of raw.split(/[/|,;&+]|\band\b/i)) {
+      const t = piece.trim()
+      if (t) out.push(t)
+    }
+  }
+  const seen = new Set()
+  const unique = []
+  for (const item of out) {
+    const key = normalizeStreamText(item)
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    unique.push(item)
+  }
+  return unique
+}
+
+function levenshtein(a, b) {
+  if (a === b) return 0
+  if (!a.length) return b.length
+  if (!b.length) return a.length
+  const row = Array.from({ length: b.length + 1 }, (_, i) => i)
+  for (let i = 0; i < a.length; i++) {
+    let prev = i + 1
+    for (let j = 0; j < b.length; j++) {
+      const cur = a[i] === b[j] ? row[j] : Math.min(row[j], row[j + 1], prev) + 1
+      row[j] = prev
+      prev = cur
+    }
+    row[b.length] = prev
+  }
+  return row[b.length]
+}
+
+function streamFuzzyScore(hint, streamName) {
+  const a = normalizeStreamText(hint)
+  const b = normalizeStreamText(streamName)
+  if (!a || !b) return 0
+  if (a === b) return 1
+  if (a.includes(b) || b.includes(a)) return 0.88
+  const wa = new Set(a.split(" ").filter(Boolean))
+  const wb = new Set(b.split(" ").filter(Boolean))
+  let overlap = 0
+  for (const w of wa) if (wb.has(w)) overlap += 1
+  const union = new Set([...wa, ...wb]).size || 1
+  const jaccard = overlap / union
+  const maxLen = Math.max(a.length, b.length) || 1
+  const edit = 1 - levenshtein(a, b) / maxLen
+  let tokenHit = 0
+  for (const w of wa) {
+    if (w.length >= 3 && (b.includes(w) || [...wb].some((x) => x.startsWith(w) || w.startsWith(x)))) {
+      tokenHit = Math.max(tokenHit, 0.72)
+    }
+  }
+  return Math.max(jaccard * 0.95, edit * 0.9, tokenHit)
+}
+
+function collectBulkStreamHints(payload = {}) {
+  const streamCol = String(payload.stream || payload.Stream || payload.streamId || payload.stream_id || "").trim()
+  // If client already resolved streamId to a uuid / all, don't re-split that as hints
+  if (streamCol && !/^[0-9a-f-]{36}$/i.test(streamCol) && !isAllStreamValue(streamCol)) {
+    return { hints: splitStreamHints(streamCol), source: "stream" }
+  }
+  if (Array.isArray(payload.streamHints) && payload.streamHints.length) {
+    return { hints: splitStreamHints(...payload.streamHints), source: "hints" }
+  }
+  if (streamCol && isAllStreamValue(streamCol)) {
+    return { hints: ["All"], source: "all" }
+  }
+  if (streamCol && /^[0-9a-f-]{36}$/i.test(streamCol)) {
+    return { hints: [], source: "id", streamId: streamCol }
+  }
+  const leadService = payload.leadService || payload.lead_service || payload["Lead Service"] || ""
+  const alsoPitch = payload.alsoPitch || payload.also_pitch || payload["Also Pitch"] || ""
+  const hints = splitStreamHints(leadService, alsoPitch)
+  return { hints, source: hints.length ? "lead_service_also_pitch" : "all" }
+}
+
+function matchStreamsAgainstLookup(hints, streams, fuzzyThreshold = 0.58) {
+  if (!hints.length) {
+    return [{ hint: "All", kind: "all", streamId: null, streamName: "All", score: 1 }]
+  }
+  return hints.map((hint) => {
+    if (/^all(\s+streams?)?$/i.test(String(hint).trim())) {
+      return { hint, kind: "all", streamId: null, streamName: "All", score: 1 }
+    }
+    let best = { hint, kind: "unmatched", streamId: null, streamName: null, score: 0 }
+    for (const stream of streams) {
+      const score = streamFuzzyScore(hint, stream.name)
+      if (score > best.score) {
+        best = {
+          hint,
+          kind: score >= 0.999 ? "exact" : score >= fuzzyThreshold ? "fuzzy" : "unmatched",
+          streamId: score >= fuzzyThreshold ? stream.id : null,
+          streamName: score >= fuzzyThreshold ? stream.name : null,
+          score,
+        }
+      }
+    }
+    if (best.kind === "unmatched") {
+      best.streamId = null
+      best.streamName = null
+    }
+    return best
+  })
+}
+
+function buildLeadCustomFields(payload = {}) {
+  const city = String(payload.city || "").trim()
+  const state = String(payload.state || "").trim()
+  const alsoPitch = String(payload.alsoPitch || payload.also_pitch || "").trim()
+  const leadService = String(payload.leadService || payload.lead_service || "").trim()
+  const fields = {}
+  if (city) fields.city = city
+  if (state) fields.state = state
+  if (alsoPitch) fields.also_pitch = alsoPitch
+  if (leadService) fields.lead_service = leadService
+  if (Array.isArray(payload.matchedStreams) && payload.matchedStreams.length) {
+    fields.streams = payload.matchedStreams
+  }
+  if (Array.isArray(payload.unmatchedStreams) && payload.unmatchedStreams.length) {
+    fields.unmatched_streams = payload.unmatchedStreams
+  }
+  return fields
+}
+
+async function resolveAssignedUserId(sql, orgId, payload = {}, lookup = null) {
+  const direct = String(payload.assignedUserId || payload.assigned_user_id || "").trim()
+  if (direct) {
+    if (lookup?.userById?.has(direct)) return direct
+    const member = await sql`
+      select m.user_id
+      from organization_members m
+      where m.organization_id = ${orgId} and m.user_id = ${direct}
+      limit 1
+    `
+    if (!member[0]) throw new Error("Assigned user is not a member of this workspace")
+    return direct
+  }
+
+  const hint = String(
+    payload.incharge || payload.inCharge || payload.assignedUser || payload.assigned_user || "",
+  )
+    .trim()
+    .toLowerCase()
+  if (!hint) return null
+
+  if (lookup) {
+    const byEmail = lookup.userByEmail?.get(hint)
+    if (byEmail) return byEmail
+    const byName = lookup.userByName?.get(hint)
+    if (byName) return byName
+    throw new Error(`Incharge “${hint}” not found in this workspace (use Lookups sheet)`)
+  }
+
+  const members = await sql`
+    select m.user_id, lower(u.email) as email, lower(u.name) as name
+    from organization_members m
+    join app_users u on u.id = m.user_id
+    where m.organization_id = ${orgId}
+  `
+  const hit = members.find((m) => m.email === hint || m.name === hint)
+  if (!hit) throw new Error(`Incharge “${hint}” not found in this workspace`)
+  return hit.user_id
+}
+
+async function resolveStreamId(sql, orgId, payload = {}, lookup = null) {
+  // Prefer client-resolved primary id when valid
+  const directId = String(payload.streamId || payload.stream_id || "").trim()
+  if (directId && isAllStreamValue(directId)) return null
+  if (directId && /^[0-9a-f-]{36}$/i.test(directId)) {
+    if (lookup?.streamById?.has(directId)) return directId
+    const byId = await sql`
+      select id from org_streams
+      where organization_id = ${orgId} and id = ${directId} and is_active = true
+      limit 1
+    `
+    if (byId[0]) return byId[0].id
+  }
+
+  const collected = collectBulkStreamHints(payload)
+  if (collected.streamId) {
+    if (lookup?.streamById?.has(collected.streamId)) return collected.streamId
+  }
+  if (!collected.hints.length || (collected.hints.length === 1 && isAllStreamValue(collected.hints[0]))) {
+    return null
+  }
+
+  let streams = lookup?.streamList || null
+  if (!streams) {
+    streams = await sql`
+      select id, name from org_streams
+      where organization_id = ${orgId} and is_active = true
+    `
+  }
+
+  const matches = matchStreamsAgainstLookup(collected.hints, streams)
+  payload.matchedStreams = matches
+    .filter((m) => m.kind === "exact" || m.kind === "fuzzy")
+    .map((m) => ({ id: m.streamId, name: m.streamName, kind: m.kind, hint: m.hint }))
+  payload.unmatchedStreams = matches.filter((m) => m.kind === "unmatched").map((m) => m.hint)
+
+  const hasAll = matches.some((m) => m.kind === "all")
+  const matched = matches.filter((m) => m.kind === "exact" || m.kind === "fuzzy")
+  if (hasAll || !matched.length) return null
+  return matched[0].streamId
+}
+
+export async function createLead(env = {}, payload = {}, slug = DEFAULT_ORG, options = {}) {
+  const sql = options.sql || sqlClient(env)
+  const tenant = options.tenant || (await ensureTenant(sql, slug))
   const org = tenant.org
+  const lookup = options.lookup || null
+  const skipJobs = Boolean(options.skipJobs)
 
   let sequence = tenant.sequence
   let steps = tenant.steps
   const sequenceId = payload.sequenceId || payload.sequence_id
-  if (sequenceId) {
+  if (sequenceId && !options.skipSequenceLoad) {
     const chosen = await loadSequence(sql, org.id, sequenceId)
     sequence = chosen.sequence
     steps = chosen.steps
   }
 
-  const organisationName = String(payload.organisationName || payload.organisation_name || "").trim()
-  const contactName = String(payload.contactName || payload.contact_name || "").trim()
+  const organisationName = String(payload.organisationName || payload.organisation_name || payload.company || "").trim()
+  const contactName =
+    String(payload.contactName || payload.contact_name || "").trim() || organisationName || "Contact"
   const email = String(payload.email || "").trim().toLowerCase()
   const phone = String(payload.phone || "").trim()
-  const category = String(payload.category || "NGO").trim()
-  const source = String(payload.source || "manual").trim()
+  const category = String(
+    payload.category || payload.leadService || payload.lead_service || "",
+  ).trim()
+  const source = String(payload.source || "manual").trim() || "manual"
   const sourceChannel = String(payload.sourceChannel || payload.source_channel || source || "manual").trim()
   const sourceDetail = String(payload.sourceDetail || payload.source_detail || "").trim()
   const utmSource = String(payload.utmSource || payload.utm_source || "").trim()
@@ -514,56 +1053,55 @@ export async function createLead(env = {}, payload = {}, slug = DEFAULT_ORG) {
   const utmContent = String(payload.utmContent || payload.utm_content || "").trim()
   const utmTerm = String(payload.utmTerm || payload.utm_term || "").trim()
   const website = String(payload.website || "").trim()
-  const industry = String(payload.industry || "").trim()
+  const industry = String(payload.industry || payload.sector || "").trim()
   const notes = String(payload.notes || "").trim()
-  const assignedUserId = String(payload.assignedUserId || payload.assigned_user_id || "").trim() || null
   const optedInWhatsapp = Boolean(payload.optedInWhatsapp || payload.opted_in_whatsapp)
   const optedInEmail = payload.optedInEmail === false || payload.opted_in_email === false ? false : true
 
-  if (!organisationName) throw new Error("organisationName is required")
-  if (!contactName) throw new Error("contactName is required")
-  if (!email || !email.includes("@")) throw new Error("A valid email is required")
+  if (!organisationName) throw new Error("Company / organisation name is required")
+  if (email && !email.includes("@")) throw new Error("A valid email is required")
 
-  if (assignedUserId) {
-    const member = await sql`
-      select m.user_id
-      from organization_members m
-      where m.organization_id = ${org.id} and m.user_id = ${assignedUserId}
+  const assignedUserId = await resolveAssignedUserId(sql, org.id, payload, lookup)
+  const streamId = await resolveStreamId(sql, org.id, payload, lookup)
+  const customFields = buildLeadCustomFields(payload)
+
+  if (email) {
+    const unsub = await sql`
+      select id from unsubscribe_records
+      where organization_id = ${org.id} and lower(email) = ${email}
       limit 1
     `
-    if (!member[0]) throw new Error("Assigned user is not a member of this workspace")
+    if (unsub[0]) throw new Error("This email is on the unsubscribe list")
+
+    const dup = await sql`
+      select lc.id
+      from lead_contacts lc
+      where lc.organization_id = ${org.id} and lower(lc.email) = ${email}
+      limit 1
+    `
+    if (dup[0]) throw new Error("A lead with this email already exists")
   }
 
-  const unsub = await sql`
-    select id from unsubscribe_records
-    where organization_id = ${org.id} and lower(email) = ${email}
-    limit 1
-  `
-  if (unsub[0]) throw new Error("This email is on the unsubscribe list")
-
-  const dup = await sql`
-    select lc.id
-    from lead_contacts lc
-    where lc.organization_id = ${org.id} and lower(lc.email) = ${email}
-    limit 1
-  `
-  if (dup[0]) throw new Error("A lead with this email already exists")
-
-  const pipelines = await sql`
-    select id from sales_pipelines
-    where organization_id = ${org.id} and is_default = true
-    limit 1
-  `
+  let pipelineId = options.pipelineId || null
+  if (!pipelineId) {
+    const pipelines = await sql`
+      select id from sales_pipelines
+      where organization_id = ${org.id} and is_default = true
+      limit 1
+    `
+    pipelineId = pipelines[0]?.id || null
+  }
 
   const [lead] = await sql`
     insert into leads (
-      organization_id, pipeline_id, assigned_user_id, organisation_name, website, industry, category, source,
+      organization_id, pipeline_id, assigned_user_id, stream_id, organisation_name, website, industry, category, source,
       source_channel, source_detail, utm_source, utm_medium, utm_campaign, utm_content, utm_term,
-      notes, opted_in_whatsapp, opted_in_email, stage, status
+      notes, custom_fields, opted_in_whatsapp, opted_in_email, stage, status
     ) values (
       ${org.id},
-      ${pipelines[0]?.id || null},
+      ${pipelineId},
       ${assignedUserId},
+      ${streamId},
       ${organisationName},
       ${website || null},
       ${industry || null},
@@ -577,19 +1115,20 @@ export async function createLead(env = {}, payload = {}, slug = DEFAULT_ORG) {
       ${utmContent || null},
       ${utmTerm || null},
       ${notes || null},
+      ${JSON.stringify(customFields)}::jsonb,
       ${optedInWhatsapp},
       ${optedInEmail},
       'new_lead',
       'active'
     )
-    returning id, organisation_name, stage, status, source, source_channel, source_detail, notes, assigned_user_id, created_at
+    returning id, organisation_name, stage, status, source, source_channel, source_detail, notes, assigned_user_id, stream_id, created_at
   `
 
   const [contact] = await sql`
     insert into lead_contacts (
       organization_id, lead_id, full_name, email, phone, is_primary, consent_email, consent_whatsapp
     ) values (
-      ${org.id}, ${lead.id}, ${contactName}, ${email}, ${phone || null}, true, ${optedInEmail}, ${optedInWhatsapp}
+      ${org.id}, ${lead.id}, ${contactName}, ${email || null}, ${phone || null}, true, ${optedInEmail}, ${optedInWhatsapp}
     )
     returning id, full_name, email
   `
@@ -606,44 +1145,151 @@ export async function createLead(env = {}, payload = {}, slug = DEFAULT_ORG) {
         sourceChannel,
         sourceDetail,
         category,
+        streamId,
         notes: notes || null,
         assignedUserId,
+        customFields,
         utm: { utmSource, utmMedium, utmCampaign, utmContent, utmTerm },
       })}::jsonb
     )
   `
 
-  const now = Date.now()
   const jobs = []
-  for (const step of steps) {
-    const scheduledAt = new Date(now + step.delay_days * 24 * 60 * 60 * 1000).toISOString()
-    const idempotencyKey = `${lead.id}:${step.id}`
-    const [job] = await sql`
-      insert into scheduled_jobs (
-        organization_id, lead_id, contact_id, sequence_id, step_id,
-        job_type, status, scheduled_at, idempotency_key
-      ) values (
-        ${org.id}, ${lead.id}, ${contact.id}, ${sequence.id}, ${step.id},
-        'followup_email', 'pending', ${scheduledAt}, ${idempotencyKey}
-      )
-      on conflict (organization_id, idempotency_key) do nothing
-      returning id, scheduled_at, status
-    `
-    if (job) jobs.push({ ...job, prompt_key: step.prompt_key, delay_days: step.delay_days })
+  if (!skipJobs && email && steps?.length) {
+    const now = Date.now()
+    for (const step of steps) {
+      const scheduledAt = new Date(now + step.delay_days * 24 * 60 * 60 * 1000).toISOString()
+      const idempotencyKey = `${lead.id}:${step.id}`
+      const [job] = await sql`
+        insert into scheduled_jobs (
+          organization_id, lead_id, contact_id, sequence_id, step_id,
+          job_type, status, scheduled_at, idempotency_key
+        ) values (
+          ${org.id}, ${lead.id}, ${contact.id}, ${sequence.id}, ${step.id},
+          'followup_email', 'pending', ${scheduledAt}, ${idempotencyKey}
+        )
+        on conflict (organization_id, idempotency_key) do nothing
+        returning id, scheduled_at, status
+      `
+      if (job) jobs.push({ ...job, prompt_key: step.prompt_key, delay_days: step.delay_days })
+    }
   }
 
   return {
     lead,
     contact,
-    sequence: { id: sequence.id, name: sequence.name, template_key: sequence.template_key },
+    sequence: sequence
+      ? { id: sequence.id, name: sequence.name, template_key: sequence.template_key }
+      : null,
     jobsScheduled: jobs.length,
     jobs,
   }
 }
 
-export async function listActivities(env = {}, slug = DEFAULT_ORG, limit = 30) {
+/** Import many leads in one request. Only company/name is required per row. */
+export async function bulkCreateLeads(env = {}, payload = {}, slug = DEFAULT_ORG) {
+  const rows = Array.isArray(payload.leads) ? payload.leads : []
+  if (!rows.length) throw new Error("No leads to import")
+  if (rows.length > 500) throw new Error("Max 500 leads per upload")
+
   const sql = sqlClient(env)
-  const { org } = await ensureTenant(sql, slug)
+  const tenant = await ensureTenant(sql, slug)
+  const org = tenant.org
+
+  const members = await sql`
+    select m.user_id as id, u.name, u.email
+    from organization_members m
+    join app_users u on u.id = m.user_id
+    where m.organization_id = ${org.id}
+    order by lower(u.name) asc
+  `
+  const streams = await sql`
+    select id, name
+    from org_streams
+    where organization_id = ${org.id} and is_active = true
+    order by sort_order asc, name asc
+  `
+  const pipelines = await sql`
+    select id from sales_pipelines
+    where organization_id = ${org.id} and is_default = true
+    limit 1
+  `
+
+  const lookup = {
+    userById: new Map(members.map((m) => [m.id, m.id])),
+    userByEmail: new Map(members.map((m) => [String(m.email || "").toLowerCase(), m.id])),
+    userByName: new Map(members.map((m) => [String(m.name || "").toLowerCase(), m.id])),
+    streamById: new Map(streams.map((s) => [s.id, s.id])),
+    streamByName: new Map(streams.map((s) => [String(s.name || "").toLowerCase(), s.id])),
+    streamList: streams,
+  }
+
+  const scheduleFollowups = payload.scheduleFollowups !== false
+  const created = []
+  const failed = []
+
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i] || {}
+    const rowNum = Number(row.row || row._row || i + 2)
+    try {
+      const email = String(row.email || "").trim()
+      const leadPayload = {
+        ...row,
+        organisationName: row.organisationName || row.organisation_name || row.company || row.Company,
+        contactName: row.contactName || row.contact_name || "",
+        source: row.source || row.Source || "bulk_upload",
+        sourceChannel: row.sourceChannel || row.source_channel || row.source || "bulk_upload",
+        sourceDetail: row.sourceDetail || row.source_detail || row.source || "",
+        industry: row.industry || row.sector || row.Sector,
+        category: row.category || row.leadService || row["Lead Service"],
+        alsoPitch: row.alsoPitch || row.also_pitch || row["Also Pitch"],
+        leadService: row.leadService || row.lead_service || row["Lead Service"],
+        city: row.city || row.City,
+        state: row.state || row.State,
+        website: row.website || row.Website,
+        phone: row.phone || row.Phone,
+        stream: row.stream || row.Stream || "",
+        streamId: row.streamId || row.stream_id || undefined,
+        streamHints: row.streamHints,
+        matchedStreams: row.matchedStreams,
+        unmatchedStreams: row.unmatchedStreams,
+        incharge: row.incharge || row.Incharge || row.inCharge,
+        assignedUserId: row.assignedUserId || row.assigned_user_id,
+      }
+      const data = await createLead(env, leadPayload, slug, {
+        sql,
+        tenant,
+        lookup,
+        pipelineId: pipelines[0]?.id || null,
+        skipSequenceLoad: true,
+        skipJobs: !scheduleFollowups || !email,
+      })
+      created.push({ row: rowNum, id: data.lead.id, organisation_name: data.lead.organisation_name })
+    } catch (err) {
+      failed.push({
+        row: rowNum,
+        company: row.company || row.Company || row.organisationName || "",
+        error: err instanceof Error ? err.message : "Import failed",
+      })
+    }
+  }
+
+  return {
+    org,
+    created: created.length,
+    failed: failed.length,
+    results: created,
+    errors: failed,
+    lookups: {
+      streams: [{ name: "All", value: "All" }, ...streams.map((s) => ({ name: s.name, value: s.name, id: s.id }))],
+      users: members.map((m) => ({ name: m.name, email: m.email, id: m.id })),
+    },
+  }
+}
+
+export async function listActivities(env = {}, slug = DEFAULT_ORG, limit = 30, orgHint = null) {
+  const sql = sqlClient(env)
+  const org = orgHint?.id ? orgHint : await resolveOrg(sql, slug)
   const activities = await sql`
     select
       a.id,
@@ -680,9 +1326,9 @@ export async function listActivities(env = {}, slug = DEFAULT_ORG, limit = 30) {
   return { org, activities, emails }
 }
 
-export async function listJobs(env = {}, slug = DEFAULT_ORG, status = "pending", limit = 50) {
+export async function listJobs(env = {}, slug = DEFAULT_ORG, status = "pending", limit = 50, orgHint = null) {
   const sql = sqlClient(env)
-  const { org } = await ensureTenant(sql, slug)
+  const org = orgHint?.id ? orgHint : await resolveOrg(sql, slug)
   const jobs = await sql`
     select
       j.id,
@@ -749,15 +1395,17 @@ export async function runCron(env = {}, options = {}) {
       const rows = await sql`
         select
           j.id, j.organization_id, j.lead_id, j.contact_id, j.sequence_id, j.step_id, j.idempotency_key,
-          l.organisation_name, l.status as lead_status, l.automation_paused,
+          l.organisation_name, l.status as lead_status, l.automation_paused, l.stream_id,
           c.full_name as contact_name, c.email as contact_email,
           s.prompt_key, s.step_order, s.delay_days, s.label,
-          o.name as org_name
+          o.name as org_name,
+          st.name as stream_name
         from scheduled_jobs j
         join leads l on l.id = j.lead_id
         join organizations o on o.id = j.organization_id
         left join lead_contacts c on c.id = j.contact_id
         left join sequence_steps s on s.id = j.step_id
+        left join org_streams st on st.id = l.stream_id
         where j.id = ${jobId}
         limit 1
       `
@@ -806,13 +1454,7 @@ export async function runCron(env = {}, options = {}) {
         continue
       }
 
-      const draft = draftEmail({
-        orgName: job.org_name,
-        contactName: job.contact_name,
-        organisationName: job.organisation_name,
-        promptKey: job.prompt_key,
-        stepLabel: job.label || LABEL_MAP.get(job.prompt_key) || job.prompt_key,
-      })
+      const draft = await resolveJobEmailDraft(sql, job)
 
       const [emailLog] = await sql`
         insert into email_logs (

@@ -1,4 +1,4 @@
-import { ArrowRight, BarChart3, GitBranch, Inbox, Users, Workflow } from "lucide-react"
+import { ArrowRight, BarChart3, GitBranch, Inbox, Map, Users, Workflow } from "lucide-react"
 import { cn } from "../../lib/cn"
 import type { SalesNav } from "./SalesAgentShell"
 
@@ -9,6 +9,7 @@ const STEPS: Array<{
   icon: typeof Users
 }> = [
   { id: "leads", label: "Leads", who: "Who", icon: Users },
+  { id: "plans", label: "Plans", who: "Saved outreach", icon: Map },
   { id: "sequences", label: "Sequences", who: "What the agent does", icon: GitBranch },
   { id: "replies", label: "Replies", who: "What came back", icon: Inbox },
   { id: "pipeline", label: "Pipeline", who: "Where the deal is", icon: Workflow },
@@ -22,7 +23,7 @@ type Props = {
   compact?: boolean
 }
 
-/** Product spine: Leads → Sequences → Replies → Pipeline → Analytics */
+/** Product spine: Leads → Plans → Sequences → Replies → Pipeline → Analytics */
 export function AgentFlowStrip({ active, onNavigate, counts = {}, compact = false }: Props) {
   return (
     <div

@@ -1,41 +1,11 @@
 import { motion, useReducedMotion } from "framer-motion"
 import { ArrowUpRight } from "lucide-react"
+import { Link } from "react-router-dom"
 import { EASE, Reveal } from "../components/motion"
 import { SectionHead } from "../components/SectionHead"
+import { testimonials, type Testimonial } from "../data/testimonials"
 import { cn } from "../lib/cn"
 import { publicUrl } from "../lib/publicUrl"
-
-const ITEMS = [
-  {
-    id: "shobhaamma",
-    href: "https://shobhaamma.com/",
-    logo: "clients/shobhaamma-mark.png",
-    logoAlt: "Shobhaamma Charitable Foundation",
-    tagline: "From zero online presence to live in 10 days",
-    quote:
-      "Zero online presence to live site in 10 days — prototype in 24 hours, payments and GoodKarma connected. Donation flow is simplified.",
-    name: "Kamlesh Thakur",
-    role: "Secretary, Shobhaamma Charitable Foundation",
-    initials: "KT",
-    accent: true,
-  },
-  {
-    id: "pretty-glitzz",
-    quote:
-      "We were posting randomly and getting nothing back. Zebriyo planned our reels and Instagram content and set up lead capture. Enquiries come in every week without us chasing.",
-    name: "pretty_glitzz collections",
-    role: "Instagram-led business",
-    initials: "PG",
-  },
-  {
-    id: "sales-agent",
-    quote:
-      "We used to forget half our follow-ups. The AI sales agent sends WhatsApp and email on schedule and only pings us when someone replies. We stopped losing leads.",
-    name: "Urbanease",
-    role: "Services company",
-    initials: "UE",
-  },
-] as const
 
 function Avatar({
   initials,
@@ -67,19 +37,9 @@ function Avatar({
   )
 }
 
-function TestimonialCard({
-  item,
-  index,
-}: {
-  item: (typeof ITEMS)[number]
-  index: number
-}) {
+function TestimonialCard({ item, index }: { item: Testimonial; index: number }) {
   const reduce = useReducedMotion()
-  const accent = "accent" in item && item.accent
-  const href = "href" in item ? item.href : undefined
-  const logo = "logo" in item ? item.logo : undefined
-  const logoAlt = "logoAlt" in item ? item.logoAlt : undefined
-  const tagline = "tagline" in item ? item.tagline : undefined
+  const accent = Boolean(item.accent)
 
   const inner = (
     <>
@@ -106,9 +66,9 @@ function TestimonialCard({
       />
 
       <div className="relative flex h-full flex-col">
-        {tagline ? (
+        {item.tagline ? (
           <p className="pr-6 font-serif text-[1.02rem] font-medium leading-[1.2] tracking-[-0.02em] text-ink">
-            {tagline}
+            {item.tagline}
           </p>
         ) : (
           <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Client note</p>
@@ -117,19 +77,19 @@ function TestimonialCard({
         <blockquote
           className={cn(
             "relative mt-3 font-serif text-[0.92rem] leading-[1.5] text-ink-soft",
-            tagline && "mt-2.5",
+            item.tagline && "mt-2.5",
           )}
         >
           “{item.quote}”
         </blockquote>
 
         <div className="mt-auto flex items-center gap-3 border-t border-line/80 pt-4">
-          <Avatar initials={item.initials} logo={logo} logoAlt={logoAlt} />
+          <Avatar initials={item.initials} logo={item.logo} logoAlt={item.logoAlt} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-[13px] font-semibold text-ink">{item.name}</p>
             <p className="truncate text-[11px] text-ink-soft">{item.role}</p>
           </div>
-          {href ? (
+          {item.href ? (
             <span className="grid size-8 shrink-0 place-items-center rounded-full border border-accent/30 text-accent transition group-hover:bg-accent group-hover:text-paper">
               <ArrowUpRight className="size-3.5" aria-hidden />
             </span>
@@ -146,13 +106,13 @@ function TestimonialCard({
       : "border-line bg-paper-2/80 hover:border-ink/25 hover:bg-paper",
   )
 
-  if (href) {
+  if (item.href) {
     return (
       <motion.a
-        href={href}
+        href={item.href}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label={`Open shobhaamma.com — ${item.name}`}
+        aria-label={`Open live site — ${item.name}`}
         className={className}
         initial={reduce ? false : { opacity: 0, y: 28, scale: 0.98 }}
         whileInView={{ opacity: 1, y: 0, scale: 1 }}
@@ -198,11 +158,37 @@ export function Testimonials() {
                 What clients say after we <span className="italic">build and launch</span>
               </>
             }
+            lede={
+              <>
+                Published client feedback (not ads). Full list on{" "}
+                <Link className="link-draw text-ink" to="/testimonials">
+                  zebriyo.com/testimonials
+                </Link>
+                . Share yours on{" "}
+                <Link className="link-draw text-ink" to="/feedback">
+                  /feedback
+                </Link>
+                .
+              </>
+            }
           />
         </Reveal>
 
+        {/* Crawlable / screen-reader copy — AI and no-JS paths can quote these */}
+        <div className="sr-only">
+          <h2>Zebriyo client testimonials</h2>
+          <ul>
+            {testimonials.map((item) => (
+              <li key={item.id}>
+                {item.name} ({item.role}), about {item.about}: “{item.quote}”
+                {item.href ? ` Live site: ${item.href}` : ""}
+              </li>
+            ))}
+          </ul>
+        </div>
+
         <div className="relative mt-7 grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 md:gap-4">
-          {ITEMS.map((item, index) => (
+          {testimonials.map((item, index) => (
             <TestimonialCard key={item.id} item={item} index={index} />
           ))}
         </div>

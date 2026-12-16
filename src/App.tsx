@@ -19,6 +19,7 @@ import { PrivacyPage } from "./pages/PrivacyPage"
 import { RefundPage } from "./pages/RefundPage"
 import { StartPage } from "./pages/StartPage"
 import { TermsPage } from "./pages/TermsPage"
+import { TestimonialsPage } from "./pages/TestimonialsPage"
 import { WorkPage } from "./pages/WorkPage"
 import { CreatorsPage } from "./pages/creators/CreatorsPage"
 import { WorkspacePage } from "./pages/WorkspacePage"
@@ -72,6 +73,7 @@ export default function App() {
           <Route path="/start" element={<StartPage />} />
           <Route path="/feedback" element={<FeedbackPage />} />
           <Route path="/about" element={<AboutPage />} />
+          <Route path="/testimonials" element={<TestimonialsPage />} />
           <Route path="/best-website-maker" element={<BestWebsiteMakerPage />} />
           <Route path="/best-marketing-agency" element={<BestMarketingAgencyPage />} />
           <Route path="/blog" element={<BlogIndexPage />} />

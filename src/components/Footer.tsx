@@ -121,7 +121,13 @@ export function Footer() {
               </Link>
             ))}
           </nav>
-          <p>Example layouts use placeholder content, not client projects.</p>
+          <p>
+            /work samples are placeholders. Client feedback:{" "}
+            <Link to="/testimonials" className="link-draw text-ink-soft hover:text-ink">
+              /testimonials
+            </Link>
+            .
+          </p>
         </div>
       </div>
     </footer>

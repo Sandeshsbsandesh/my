@@ -6,8 +6,45 @@ export type Workspace = {
   slug: string
   createdAt: string
   role?: string
+  timezone?: string
+  logoUrl?: string
   /** Optional customer / brand site URL for this workspace. */
   websiteUrl?: string
+}
+
+export type WorkspaceBranding = {
+  logoUrl: string
+  website: string
+  email: string
+  phone: string
+  address: string
+  city: string
+  state: string
+  country: string
+  tagline: string
+  about: string
+}
+
+export type WorkspaceProfile = {
+  id: string
+  name: string
+  slug: string
+  timezone: string
+  branding: WorkspaceBranding
+  updatedAt?: string
+}
+
+export const EMPTY_WORKSPACE_BRANDING: WorkspaceBranding = {
+  logoUrl: "",
+  website: "",
+  email: "",
+  phone: "",
+  address: "",
+  city: "",
+  state: "",
+  country: "",
+  tagline: "",
+  about: "",
 }
 
 const ACTIVE_KEY = "zebriyo-active-workspace"
@@ -85,13 +122,76 @@ async function fetchWorkspaces(): Promise<Workspace[]> {
     throw new Error(payload?.error || `Workspaces failed (${response.status})`)
   }
   const sites = readWebsiteMap()
-  return (payload.workspaces || []).map((w) => ({
-    ...w,
-    id: w.slug || w.id,
-    slug: w.slug || w.id,
-    createdAt: w.createdAt || new Date().toISOString(),
-    websiteUrl: sites[w.slug || w.id],
-  }))
+  return (payload.workspaces || []).map((w) => {
+    const id = w.slug || w.id
+    return {
+      ...w,
+      id,
+      slug: id,
+      createdAt: w.createdAt || new Date().toISOString(),
+      logoUrl: w.logoUrl || "",
+      websiteUrl: w.websiteUrl || sites[id] || "",
+    }
+  })
+}
+
+async function orgApi<T>(path: string, init?: RequestInit): Promise<T> {
+  const slug = getActiveWorkspaceSlug()
+  if (!slug) throw new Error("Select a workspace first")
+  const url = new URL(path, `${window.location.origin}${import.meta.env.BASE_URL}`)
+  url.searchParams.set("org", slug)
+  const response = await fetch(url.toString(), {
+    ...init,
+    headers: {
+      "content-type": "application/json",
+      ...(await authHeaders()),
+      ...(init?.headers || {}),
+    },
+  })
+  if (response.status === 401) {
+    clearSession()
+    throw new Error("Unauthorized")
+  }
+  const payload = (await response.json().catch(() => null)) as T & { ok?: boolean; error?: string }
+  if (!response.ok || payload?.ok === false) {
+    throw new Error(payload?.error || `Request failed (${response.status})`)
+  }
+  return payload
+}
+
+export async function fetchWorkspaceProfile(): Promise<WorkspaceProfile> {
+  const data = await orgApi<{ ok: true; profile: WorkspaceProfile }>("/api/crm/workspace-profile")
+  return data.profile
+}
+
+export async function saveWorkspaceProfile(input: {
+  name: string
+  timezone?: string
+  branding: Partial<WorkspaceBranding>
+}): Promise<WorkspaceProfile> {
+  const data = await orgApi<{ ok: true; profile: WorkspaceProfile }>("/api/crm/workspace-profile", {
+    method: "PUT",
+    body: JSON.stringify({
+      name: input.name,
+      timezone: input.timezone || "Asia/Kolkata",
+      branding: { ...EMPTY_WORKSPACE_BRANDING, ...input.branding },
+    }),
+  })
+  const profile = data.profile
+  const next: Workspace = {
+    id: profile.slug,
+    name: profile.name,
+    slug: profile.slug,
+    timezone: profile.timezone,
+    logoUrl: profile.branding.logoUrl || "",
+    websiteUrl: profile.branding.website || "",
+    createdAt: profile.updatedAt || new Date().toISOString(),
+  }
+  cache = cache.map((w) => (w.id === next.id || w.slug === next.slug ? { ...w, ...next } : w))
+  if (!cache.some((w) => w.id === next.id)) cache = [...cache, next]
+  setActiveWorkspaceId(next.id)
+  notifyWorkspaceChange(next)
+  return profile
 }
 
 let cache: Workspace[] = []
@@ -99,7 +199,8 @@ let cache: Workspace[] = []
 export async function refreshWorkspaces(): Promise<Workspace[]> {
   cache = await fetchWorkspaces()
   const active = getActiveWorkspaceId()
-  if (cache.length && !cache.some((w) => w.id === active)) {
+  // Never silently switch workspaces. Only seed when nothing is stored yet.
+  if (!active && cache.length) {
     setActiveWorkspaceId(cache[0].id)
   }
   return cache
@@ -112,12 +213,29 @@ export function listWorkspaces(): Workspace[] {
 export function getActiveWorkspace(): Workspace {
   const list = listWorkspaces()
   const activeId = getActiveWorkspaceId()
-  return list.find((w) => w.id === activeId) || list[0] || {
+  const found = list.find((w) => w.id === activeId)
+  if (found) return found
+  // Keep the chosen workspace id even before the list loads — never fall back to list[0].
+  if (activeId) {
+    return {
+      id: activeId,
+      name: activeId,
+      slug: activeId,
+      createdAt: new Date().toISOString(),
+    }
+  }
+  return {
     id: "",
     name: "Workspace",
     slug: "",
     createdAt: new Date().toISOString(),
   }
+}
+
+/** Active workspace slug/id for API `org` — empty if none chosen. */
+export function getActiveWorkspaceSlug(): string {
+  const ws = getActiveWorkspace()
+  return (ws.slug || ws.id || "").trim()
 }
 
 export async function createWorkspace(name: string): Promise<Workspace> {

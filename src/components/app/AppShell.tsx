@@ -60,6 +60,7 @@ import {
   refreshWorkspaces,
   switchWorkspace,
   updateWorkspaceWebsite,
+  WORKSPACE_CHANGE_EVENT,
   type Workspace,
 } from "../../lib/workspaces"
 
@@ -171,7 +172,11 @@ function AppShellFrame({
   const [changePwError, setChangePwError] = useState("")
   const [changePwNotice, setChangePwNotice] = useState("")
   const authUser = getStoredUser()
-  const activeWorkspace = workspaces.find((w) => w.id === activeWorkspaceId) || workspaces[0]
+  const activeWorkspace =
+    workspaces.find((w) => w.id === activeWorkspaceId) ||
+    (activeWorkspaceId
+      ? { id: activeWorkspaceId, name: activeWorkspaceId, slug: activeWorkspaceId, createdAt: "" }
+      : undefined)
 
   const profileInitials = (() => {
     const source = (authUser?.name || authUser?.email || "?").trim()
@@ -228,6 +233,15 @@ function AppShellFrame({
     }
   }, [pathname])
 
+  useEffect(() => {
+    function onWorkspaceChange() {
+      setWorkspaces(listWorkspaces())
+      setActiveId(getActiveWorkspaceId())
+    }
+    window.addEventListener(WORKSPACE_CHANGE_EVENT, onWorkspaceChange)
+    return () => window.removeEventListener(WORKSPACE_CHANGE_EVENT, onWorkspaceChange)
+  }, [])
+
   function openCreate() {
     setPickerOpen(false)
     setNewName("")
@@ -238,8 +252,9 @@ function AppShellFrame({
   function selectWorkspace(id: string) {
     const workspace = switchWorkspace(id)
     setActiveId(workspace.id)
+    setWorkspaces(listWorkspaces())
     setPickerOpen(false)
-    navigate("/workspace")
+    // Stay on the current page — workspace id drives data; do not bounce to /workspace.
   }
 
   async function onCreateWorkspace(event: FormEvent) {
@@ -703,43 +718,130 @@ function AppShellFrame({
 
         <aside
           className={cn(
-            "sticky top-4 hidden h-[calc(100svh-2rem)] shrink-0 flex-col overflow-hidden rounded-[1.4rem] bg-[var(--app-panel)] lg:flex",
-            sideCollapsed ? "w-[4.5rem] items-center px-1.5 py-3" : "w-[15.5rem] p-4",
+            "sticky top-4 hidden h-[calc(100svh-2rem)] shrink-0 flex-col rounded-[1.4rem] bg-[var(--app-panel)] lg:flex",
+            sideCollapsed ? "w-[6.25rem] items-center px-1.5 py-3" : "w-[15.5rem] p-4",
+            pickerOpen ? "z-50 overflow-visible" : "z-20 overflow-hidden",
           )}
         >
+          {pickerOpen ? (
+            <button
+              type="button"
+              className="fixed inset-0 z-40 cursor-default bg-transparent"
+              aria-label="Close workspace switcher"
+              onClick={() => setPickerOpen(false)}
+            />
+          ) : null}
           {sideCollapsed ? (
             <>
-              <button
-                type="button"
-                onClick={openCreate}
-                className="grid size-10 place-items-center rounded-2xl bg-[var(--app-soft-2)] text-[color:var(--app-muted)] hover:bg-[var(--app-hover)] hover:text-[var(--app-ink)]"
-                aria-label="Create workspace"
-                title="Create workspace"
-              >
-                <Plus className="size-4" />
-              </button>
-              <div className="my-3 h-px w-8 bg-[color:var(--app-border)]" />
+              <div className="relative z-50 w-full px-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPickerOpen((open) => !open)
+                    void refreshWorkspaces()
+                      .then((list) => setWorkspaces(list))
+                      .catch(() => setWorkspaces(listWorkspaces()))
+                  }}
+                  className="flex w-full flex-col items-center gap-1 rounded-xl px-1 py-2 text-center hover:bg-[var(--app-hover)]"
+                  title={`${activeWorkspace?.name || "Workspace"} — switch workspace`}
+                  aria-label={`Workspace: ${activeWorkspace?.name || "Workspace"}`}
+                  aria-expanded={pickerOpen}
+                  aria-haspopup="listbox"
+                >
+                  <span className="grid size-9 place-items-center overflow-hidden rounded-2xl bg-[#f04420]/15 text-[11px] font-bold tracking-tight text-[#f04420]">
+                    {activeWorkspace?.logoUrl ? (
+                      <img
+                        src={activeWorkspace.logoUrl}
+                        alt=""
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      (activeWorkspace?.name || "WS")
+                        .split(/\s+/)
+                        .filter(Boolean)
+                        .slice(0, 2)
+                        .map((p) => p[0]?.toUpperCase() || "")
+                        .join("") || "WS"
+                    )}
+                  </span>
+                  <span className="line-clamp-2 w-full px-0.5 text-[10px] font-semibold leading-tight text-[var(--app-ink)]">
+                    {activeWorkspace?.name || "Workspace"}
+                  </span>
+                  <span className="inline-flex items-center gap-0.5 text-[9px] text-[color:var(--app-faint)]">
+                    Switch
+                    <ChevronDown className={cn("size-2.5 transition-transform", pickerOpen && "rotate-180")} />
+                  </span>
+                </button>
+                {pickerOpen ? (
+                  <div
+                    className="absolute left-[calc(100%+0.45rem)] top-0 z-50 w-56 overflow-hidden rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-card)] p-1.5 shadow-[0_12px_28px_rgba(28,31,42,0.14)]"
+                    role="listbox"
+                  >
+                    <p className="px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[color:var(--app-faint)]">
+                      Workspaces
+                    </p>
+                    {workspaces.length === 0 ? (
+                      <p className="px-2.5 py-2 text-[12px] text-[color:var(--app-muted)]">No workspaces loaded</p>
+                    ) : (
+                      workspaces.map((workspace) => (
+                        <button
+                          key={workspace.id}
+                          type="button"
+                          role="option"
+                          aria-selected={workspace.id === activeWorkspace?.id}
+                          onClick={() => selectWorkspace(workspace.id)}
+                          className={cn(
+                            "flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-[12px]",
+                            workspace.id === activeWorkspace?.id
+                              ? "bg-[var(--app-active-bg)] text-[var(--app-active-fg)]"
+                              : "text-[var(--app-ink)] hover:bg-[var(--app-hover)]",
+                          )}
+                        >
+                          <span className="truncate font-medium">{workspace.name}</span>
+                          {workspace.id === activeWorkspace?.id ? (
+                            <span className="text-[10px] opacity-60">Active</span>
+                          ) : null}
+                        </button>
+                      ))
+                    )}
+                    <button
+                      type="button"
+                      onClick={openCreate}
+                      className="mt-1 flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-[12px] font-medium text-[#f04420] hover:bg-[var(--app-hover)]"
+                    >
+                      <Plus className="size-3.5" />
+                      New workspace
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+              <div className="my-2 h-px w-9 bg-[color:var(--app-border)]" />
               <nav
-                className="app-sidebar-scroll flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto overscroll-contain"
+                className="app-sidebar-scroll flex min-h-0 w-full flex-1 flex-col items-stretch gap-1 overflow-y-auto overscroll-contain px-0.5"
                 aria-label="Sales shortcuts"
               >
                 {sections.flatMap((section) =>
                   section.items.map((item) => {
                     const Icon = item.icon || LayoutGrid
                     const className = cn(
-                      "relative grid size-10 place-items-center rounded-2xl transition-colors",
+                      "relative flex w-full flex-col items-center gap-1.5 rounded-xl px-1 py-2.5 text-center transition-colors",
                       item.active
                         ? "bg-[var(--app-active-bg)] text-[var(--app-active-fg)]"
                         : "text-[color:var(--app-muted)] hover:bg-[var(--app-hover)] hover:text-[var(--app-ink)]",
                     )
                     const content = (
                       <>
-                        <Icon className="size-[1.05rem]" />
-                        {item.meta && /^\d+$/.test(item.meta) ? (
-                          <span className="absolute -right-0.5 -top-0.5 grid min-w-3.5 place-items-center rounded-full bg-[#f04420] px-0.5 text-[8px] font-semibold text-white">
-                            {item.meta}
-                          </span>
-                        ) : null}
+                        <span className="relative grid size-8 place-items-center">
+                          <Icon className="size-[1.15rem]" strokeWidth={1.75} />
+                          {item.meta && /^\d+$/.test(item.meta) ? (
+                            <span className="absolute -right-1.5 -top-1 grid min-w-[1.05rem] place-items-center rounded-full bg-[#f04420] px-0.5 text-[9px] font-semibold leading-none text-white">
+                              {Number(item.meta) > 99 ? "99+" : item.meta}
+                            </span>
+                          ) : null}
+                        </span>
+                        <span className="w-full truncate px-0.5 text-[11px] font-medium leading-tight tracking-tight">
+                          {item.title}
+                        </span>
                       </>
                     )
                     return item.onClick ? (
@@ -771,26 +873,46 @@ function AppShellFrame({
                 to="/"
                 title="Back to marketing site"
                 aria-label="Back to marketing site"
-                className="mt-2 grid size-10 place-items-center rounded-2xl border border-[color:var(--app-border)] text-[color:var(--app-muted)] hover:bg-[var(--app-hover)] hover:text-[var(--app-ink)]"
+                className="mt-1 flex w-full flex-col items-center gap-1.5 rounded-xl border border-[color:var(--app-border)] px-1 py-2.5 text-[color:var(--app-muted)] hover:bg-[var(--app-hover)] hover:text-[var(--app-ink)]"
               >
-                <Home className="size-4" />
+                <Home className="size-[1.15rem]" strokeWidth={1.75} />
+                <span className="text-[11px] font-medium">Home</span>
               </Link>
             </>
           ) : (
             <>
-              <div className="relative flex items-center justify-between gap-2">
+              <div className="relative z-50 flex items-center justify-between gap-2">
                 <button
                   type="button"
-                  onClick={() => setPickerOpen((open) => !open)}
-                  className="min-w-0 flex-1 rounded-xl px-1 py-0.5 text-left hover:bg-[var(--app-hover)]"
+                  onClick={() => {
+                    setPickerOpen((open) => !open)
+                    void refreshWorkspaces()
+                      .then((list) => setWorkspaces(list))
+                      .catch(() => setWorkspaces(listWorkspaces()))
+                  }}
+                  className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-1 py-0.5 text-left hover:bg-[var(--app-hover)]"
                   aria-expanded={pickerOpen}
                   aria-haspopup="listbox"
                 >
-                  <p className="truncate text-sm font-semibold tracking-tight">{activeWorkspace?.name || site.name}</p>
-                  <p className="flex items-center gap-1 text-[11px] text-[color:var(--app-faint)]">
-                    Workspace
-                    <ChevronDown className={cn("size-3 transition-transform", pickerOpen && "rotate-180")} />
-                  </p>
+                  <span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-xl bg-[#f04420]/15 text-[10px] font-bold text-[#f04420]">
+                    {activeWorkspace?.logoUrl ? (
+                      <img src={activeWorkspace.logoUrl} alt="" className="h-full w-full object-cover" />
+                    ) : (
+                      (activeWorkspace?.name || "WS")
+                        .split(/\s+/)
+                        .filter(Boolean)
+                        .slice(0, 2)
+                        .map((p) => p[0]?.toUpperCase() || "")
+                        .join("") || "WS"
+                    )}
+                  </span>
+                  <span className="min-w-0">
+                    <p className="truncate text-sm font-semibold tracking-tight">{activeWorkspace?.name || site.name}</p>
+                    <p className="flex items-center gap-1 text-[11px] text-[color:var(--app-faint)]">
+                      Workspace
+                      <ChevronDown className={cn("size-3 transition-transform", pickerOpen && "rotate-180")} />
+                    </p>
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -803,29 +925,33 @@ function AppShellFrame({
                 </button>
                 {pickerOpen ? (
                   <div
-                    className="absolute left-0 right-0 top-[calc(100%+0.4rem)] z-20 overflow-hidden rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-card)] p-1.5 shadow-xl"
+                    className="absolute left-0 right-0 top-[calc(100%+0.4rem)] z-50 overflow-hidden rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-card)] p-1.5 shadow-[0_12px_28px_rgba(28,31,42,0.14)]"
                     role="listbox"
                   >
-                    {workspaces.map((workspace) => (
-                      <button
-                        key={workspace.id}
-                        type="button"
-                        role="option"
-                        aria-selected={workspace.id === activeWorkspace?.id}
-                        onClick={() => selectWorkspace(workspace.id)}
-                        className={cn(
-                          "flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-[12px]",
-                          workspace.id === activeWorkspace?.id
-                            ? "bg-[var(--app-active-bg)] text-[var(--app-active-fg)]"
-                            : "text-[var(--app-ink)] hover:bg-[var(--app-hover)]",
-                        )}
-                      >
-                        <span className="truncate font-medium">{workspace.name}</span>
-                        {workspace.id === activeWorkspace?.id ? (
-                          <span className="text-[10px] opacity-60">Active</span>
-                        ) : null}
-                      </button>
-                    ))}
+                    {workspaces.length === 0 ? (
+                      <p className="px-2.5 py-2 text-[12px] text-[color:var(--app-muted)]">No workspaces loaded</p>
+                    ) : (
+                      workspaces.map((workspace) => (
+                        <button
+                          key={workspace.id}
+                          type="button"
+                          role="option"
+                          aria-selected={workspace.id === activeWorkspace?.id}
+                          onClick={() => selectWorkspace(workspace.id)}
+                          className={cn(
+                            "flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-[12px]",
+                            workspace.id === activeWorkspace?.id
+                              ? "bg-[var(--app-active-bg)] text-[var(--app-active-fg)]"
+                              : "text-[var(--app-ink)] hover:bg-[var(--app-hover)]",
+                          )}
+                        >
+                          <span className="truncate font-medium">{workspace.name}</span>
+                          {workspace.id === activeWorkspace?.id ? (
+                            <span className="text-[10px] opacity-60">Active</span>
+                          ) : null}
+                        </button>
+                      ))
+                    )}
                     <button
                       type="button"
                       onClick={openCreate}
@@ -1007,7 +1133,7 @@ function AppShellFrame({
           <aside
             className={cn(
               "hidden shrink-0 flex-col gap-3 xl:flex",
-              rightRail === "icons" ? "w-[4.25rem]" : "w-[18.5rem]",
+              rightRail === "icons" ? "w-[5.5rem]" : "w-[18.5rem]",
             )}
           >
             {rightPanel}

@@ -1,28 +1,39 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import { useSearchParams } from "react-router-dom"
 import {
+  Bookmark,
   Check,
   ChevronLeft,
   ChevronRight,
+  Eye,
   LoaderCircle,
   Mail,
+  Map as MapIcon,
   Pencil,
   Plus,
   Search,
   SkipForward,
   Sparkles,
+  StickyNote,
   Trash2,
   Upload,
+  X,
 } from "lucide-react"
 import { AppLoader } from "../components/app/AppLoader"
 import { CrmPanel, CrmStage } from "../components/crm/CrmChrome"
 import { AgentFlowStrip } from "../components/crm/AgentFlowStrip"
 import { NewSequenceModal } from "../components/crm/sequence/NewSequenceModal"
 import { SequenceBuilder } from "../components/crm/sequence/SequenceBuilder"
+import { PluginsMarketplace } from "../components/crm/PluginsMarketplace"
 import { SalesAgentShell, type SalesNav } from "../components/crm/SalesAgentShell"
 import { Seo } from "../components/Seo"
 import { cn } from "../lib/cn"
-import { blankGraph, normalizeGraph, type SequenceGraph } from "../lib/sequence-graph"
+import {
+  blankGraph,
+  graphFromOutreachPlan,
+  normalizeGraph,
+  type SequenceGraph,
+} from "../lib/sequence-graph"
 import {
   getStoredUser,
   inviteUser,
@@ -32,10 +43,57 @@ import {
   updateOrgMember,
   type OrgMember,
 } from "../lib/auth-client"
-import { getActiveWorkspace, WORKSPACE_CHANGE_EVENT } from "../lib/workspaces"
+import { site } from "../data/site"
+import {
+  EMPTY_WORKSPACE_BRANDING,
+  fetchWorkspaceProfile,
+  getActiveWorkspace,
+  saveWorkspaceProfile,
+  WORKSPACE_CHANGE_EVENT,
+  type WorkspaceBranding,
+} from "../lib/workspaces"
+
+function defaultsFromSite(slug: string): Partial<WorkspaceBranding> {
+  if (!/zebiryo/i.test(slug)) return {}
+  const phone = site.phone
+    ? site.phone.replace(/^(\d{5})(\d{5})$/, "$1 $2")
+    : ""
+  return {
+    website: site.url || "",
+    email: site.email || "",
+    phone,
+    city: site.city || "",
+    state: site.region || "",
+    country: site.country || "",
+    tagline: site.legalName || "",
+    about: site.description || "",
+  }
+}
+
+function mergeBranding(
+  ...parts: Array<Partial<WorkspaceBranding> | null | undefined>
+): WorkspaceBranding {
+  const merged = { ...EMPTY_WORKSPACE_BRANDING }
+  for (const part of parts) {
+    if (!part) continue
+    for (const key of Object.keys(EMPTY_WORKSPACE_BRANDING) as Array<keyof WorkspaceBranding>) {
+      const next = String(part[key] || "").trim()
+      if (next && !String(merged[key] || "").trim()) merged[key] = next
+    }
+  }
+  return merged
+}
+import {
+  bulkRowsToPayload,
+  downloadLeadBulkTemplate,
+  parseLeadBulkFile,
+  resolveBulkPreview,
+  type LeadBulkResolvedRow,
+} from "../lib/lead-bulk"
 
 const SALES_NAV: SalesNav[] = [
   "leads",
+  "plans",
   "sequences",
   "replies",
   "pipeline",
@@ -43,6 +101,9 @@ const SALES_NAV: SalesNav[] = [
   "today",
   "approvals",
   "calendar",
+  "streams",
+  "notepad",
+  "plugins",
   "users",
   "settings",
 ]
@@ -61,6 +122,7 @@ const PIPELINE_STAGES = [
 function parseSalesNav(value: string | null): SalesNav | null {
   if (!value) return null
   if (value === "jobs" || value === "inbox") return "replies"
+  if (value === "integrations") return "plugins"
   return SALES_NAV.includes(value as SalesNav) ? (value as SalesNav) : null
 }
 
@@ -109,9 +171,14 @@ type Lead = {
   assigned_user_id?: string | null
   assigned_name?: string | null
   assigned_email?: string | null
+  stream_id?: string | null
+  stream_name?: string | null
   stage: string
+  status?: string | null
   contact_name: string | null
   contact_email: string | null
+  contact_phone?: string | null
+  created_at?: string
   next_job: {
     id: string
     scheduled_at: string
@@ -119,6 +186,36 @@ type Lead = {
     prompt_key: string | null
   } | null
 }
+
+type OrgStream = {
+  id: string
+  name: string
+  description: string | null
+  sort_order: number
+  is_active: boolean
+}
+
+type NotepadNote = {
+  id: string
+  kind: "scratch" | "sticky"
+  title: string | null
+  body: string
+  color: string
+  is_sticky: boolean
+  is_active: boolean
+  sort_order: number
+  created_at?: string
+  updated_at?: string
+}
+
+const STICKY_COLORS = [
+  { value: "yellow", bg: "#f6e7a1", ink: "#5c4a12" },
+  { value: "peach", bg: "#f5c9b0", ink: "#6b341f" },
+  { value: "mint", bg: "#c8e6d5", ink: "#1c4a34" },
+  { value: "lilac", bg: "#ddd0ef", ink: "#3d2f55" },
+  { value: "cream", bg: "#f0e6d4", ink: "#4a3d2c" },
+  { value: "sky", bg: "#c5dff5", ink: "#1e3f5c" },
+] as const
 
 const LEAD_SOURCES = [
   { value: "manual", label: "Manual / referral" },
@@ -167,10 +264,14 @@ type IntegrationCard = {
   name: string
   group: string
   description: string
+  vendor?: string
+  kind?: string
   oauth: boolean
   phase: number
   status: string
   connected: boolean
+  comingSoon?: boolean
+  oauthRedirect?: boolean
   isStub?: boolean
   connectMode?: string | null
   hasSchema?: boolean
@@ -195,6 +296,7 @@ type ConnectSchema = {
   description: string
   docs: string
   fields: ConnectField[]
+  authMode?: "oauth_redirect" | "credentials"
 }
 
 type AuditLog = {
@@ -255,6 +357,7 @@ const emptyForm = {
   sourceChannel: "manual",
   sourceDetail: "",
   assignedUserId: "",
+  streamId: "all",
   notes: "",
   utmSource: "",
   utmCampaign: "",
@@ -271,9 +374,13 @@ function apiUrl(path: string) {
 
 function orgPath(path: string, extraParams: Record<string, string> = {}) {
   const ws = getActiveWorkspace()
+  const orgSlug = (ws.slug || ws.id || "").trim()
+  if (!orgSlug) {
+    throw new Error("Select a workspace before loading CRM data")
+  }
   const [base, existing = ""] = path.split("?")
   const params = new URLSearchParams(existing)
-  params.set("org", ws.slug)
+  params.set("org", orgSlug)
   if (ws.name) params.set("orgName", ws.name)
   for (const [key, value] of Object.entries(extraParams)) {
     if (value != null && value !== "") params.set(key, value)
@@ -433,21 +540,134 @@ export function CrmPage() {
   useEffect(() => {
     setNavState(navFromUrl)
   }, [navFromUrl])
+
   const [overview, setOverview] = useState<Overview | null>(null)
   const [leads, setLeads] = useState<Lead[]>([])
+  const [leadsTotal, setLeadsTotal] = useState(0)
+  const [leadsLimitMode, setLeadsLimitMode] = useState<"200" | "all">("200")
+  const leadsLimitModeRef = useRef<"200" | "all">("200")
+  const [leadsLoadingMore, setLeadsLoadingMore] = useState(false)
+  const [agentBriefing, setAgentBriefing] = useState("")
+  const [agentBriefingLoading, setAgentBriefingLoading] = useState(false)
+  const [agentBriefingMeta, setAgentBriefingMeta] = useState("")
+  const [leadsTab, setLeadsTab] = useState<"list" | "add" | "bulk">("list")
+  const [leadStreamFilter, setLeadStreamFilter] = useState<"all" | "unassigned" | string>("all")
+  const [editingLeadId, setEditingLeadId] = useState<string | null>(null)
+  const [viewingLead, setViewingLead] = useState<Lead | null>(null)
+  const [leadActionBusy, setLeadActionBusy] = useState<string | null>(null)
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [bulkProgress, setBulkProgress] = useState<{ done: number; total: number } | null>(null)
+  const [bulkPreview, setBulkPreview] = useState<LeadBulkResolvedRow[]>([])
+  const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false)
+  const [bulkResult, setBulkResult] = useState<{
+    created: number
+    failed: number
+    errors: Array<{ row: number; company?: string; error: string }>
+  } | null>(null)
   const [jobs, setJobs] = useState<Job[]>([])
   const [activities, setActivities] = useState<Activity[]>([])
   const [form, setForm] = useState(emptyForm)
   const [ask, setAsk] = useState("")
+  const [askBusy, setAskBusy] = useState(false)
+  const [askAnswer, setAskAnswer] = useState("")
+  const [askError, setAskError] = useState("")
+  const [askMeta, setAskMeta] = useState("")
+  const [leadPlanOpen, setLeadPlanOpen] = useState(false)
+  const [leadPlanBusy, setLeadPlanBusy] = useState(false)
+  const [leadPlanError, setLeadPlanError] = useState("")
+  const [leadPlanMeta, setLeadPlanMeta] = useState("")
+  const [leadPlan, setLeadPlan] = useState<{
+    summary: string
+    scheduleNote: string
+    sendTime: string
+    timezoneHint: string
+    nextAction: string
+    steps: Array<{
+      day: number
+      title: string
+      channel: string
+      subject: string
+      body: string
+    }>
+  } | null>(null)
+  const [leadPlanSource, setLeadPlanSource] = useState("")
+  const [leadPlanSequenceName, setLeadPlanSequenceName] = useState("")
+  const [leadPlanSaving, setLeadPlanSaving] = useState(false)
+  const [leadPlanSaveNotice, setLeadPlanSaveNotice] = useState("")
+  const [leadPlanLead, setLeadPlanLead] = useState<{
+    id: string
+    organisation_name?: string | null
+    contact_name?: string | null
+    stream_name?: string | null
+  } | null>(null)
+  const [savedPlans, setSavedPlans] = useState<
+    Array<{
+      id: string
+      title: string
+      summary: string
+      status: string
+      sequenceName?: string
+      sequenceId?: string
+      updatedAt?: string
+      lead: {
+        id: string
+        organisation_name?: string
+        contact_name?: string
+        stream_name?: string
+      }
+      plan: {
+        summary: string
+        scheduleNote: string
+        sendTime: string
+        timezoneHint: string
+        nextAction: string
+        steps: Array<{
+          day: number
+          title: string
+          channel: string
+          subject: string
+          body: string
+        }>
+      }
+    }>
+  >([])
+  const [savedPlansChart, setSavedPlansChart] = useState<{
+    total: number
+    byStatus: Record<string, number>
+    byChannel: Record<string, number>
+    stepDays: Record<string, number>
+  } | null>(null)
+  const [savedPlansLoading, setSavedPlansLoading] = useState(false)
+  const [selectedSavedPlanId, setSelectedSavedPlanId] = useState<string | null>(null)
+  const [selectedPlanStepIndex, setSelectedPlanStepIndex] = useState(0)
+  const [plansListQuery, setPlansListQuery] = useState("")
+  const [planStepPreviewOpen, setPlanStepPreviewOpen] = useState(true)
+  const [createPlanOpen, setCreatePlanOpen] = useState(false)
+  const [createPlanQuery, setCreatePlanQuery] = useState("")
+  const [planApproving, setPlanApproving] = useState(false)
+  const [planDefaultPrompt, setPlanDefaultPrompt] = useState<{
+    planId: string
+    leadId: string
+    leadName: string
+    sequenceId: string
+    sequenceName: string
+  } | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [sendingId, setSendingId] = useState<string | null>(null)
   const [error, setError] = useState("")
   const [notice, setNotice] = useState("")
+  const [oauthFail, setOauthFail] = useState<{
+    code: string
+    description: string
+    provider: string
+  } | null>(null)
   const [selectedSequenceId, setSelectedSequenceId] = useState("")
   const [draftName, setDraftName] = useState("")
   const [sequenceLoading, setSequenceLoading] = useState(false)
   const [sequenceGraph, setSequenceGraph] = useState<SequenceGraph>(() => blankGraph())
+  const [sequenceGraphKey, setSequenceGraphKey] = useState(0)
+  const [sequencePlaybooks, setSequencePlaybooks] = useState<SequenceRow[]>([])
   const [sequenceSaving, setSequenceSaving] = useState(false)
   const [sequenceTesting, setSequenceTesting] = useState(false)
   const [sequenceTestLog, setSequenceTestLog] = useState<
@@ -469,9 +689,17 @@ export function CrmPage() {
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([])
   const [integrationsLoading, setIntegrationsLoading] = useState(false)
   const [integrationBusy, setIntegrationBusy] = useState<string | null>(null)
+  const [workspaceProfileLoading, setWorkspaceProfileLoading] = useState(false)
+  const [workspaceProfileBusy, setWorkspaceProfileBusy] = useState(false)
+  const [workspaceProfileError, setWorkspaceProfileError] = useState("")
+  const [workspaceProfileNotice, setWorkspaceProfileNotice] = useState("")
+  const [workspaceNameDraft, setWorkspaceNameDraft] = useState("")
+  const [workspaceTimezone, setWorkspaceTimezone] = useState("Asia/Kolkata")
+  const [workspaceBranding, setWorkspaceBranding] = useState<WorkspaceBranding>(EMPTY_WORKSPACE_BRANDING)
+  const [settingsSection, setSettingsSection] = useState<"app" | "integrations">("app")
   const [settingsTab, setSettingsTab] = useState<
-    "integrations" | "audit" | "whatsapp" | "forms" | "social" | "google"
-  >("integrations")
+    "general" | "audit" | "integrations" | "whatsapp" | "forms" | "social" | "google"
+  >("general")
   const [waTemplates, setWaTemplates] = useState<WaTemplate[]>([])
   const [formEndpoints, setFormEndpoints] = useState<FormEndpoint[]>([])
   const [socialPosts, setSocialPosts] = useState<SocialPost[]>([])
@@ -484,11 +712,27 @@ export function CrmPage() {
   const [socialCaption, setSocialCaption] = useState("")
   const [waDraft, setWaDraft] = useState({ name: "", bodyText: "", category: "MARKETING" })
   const [connectOpen, setConnectOpen] = useState(false)
+  const [pluginsSearch, setPluginsSearch] = useState("")
   const [connectSchema, setConnectSchema] = useState<ConnectSchema | null>(null)
   const [connectValues, setConnectValues] = useState<Record<string, string>>({})
   const [connectError, setConnectError] = useState("")
   const [members, setMembers] = useState<OrgMember[]>([])
   const [membersLoading, setMembersLoading] = useState(false)
+  const [streams, setStreams] = useState<OrgStream[]>([])
+  const [streamsLoading, setStreamsLoading] = useState(false)
+  const [streamName, setStreamName] = useState("")
+  const [streamDescription, setStreamDescription] = useState("")
+  const [streamBusy, setStreamBusy] = useState(false)
+  const [editingStreamId, setEditingStreamId] = useState<string | null>(null)
+  const [notepadLoading, setNotepadLoading] = useState(false)
+  const [notepadBusy, setNotepadBusy] = useState(false)
+  const [stickyEnabled, setStickyEnabled] = useState(true)
+  const [scratchBody, setScratchBody] = useState("")
+  const [scratchSaving, setScratchSaving] = useState(false)
+  const [stickyNotes, setStickyNotes] = useState<NotepadNote[]>([])
+  const [noteDraft, setNoteDraft] = useState({ title: "", body: "", color: "yellow" })
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null)
+  const scratchSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [inviteEmail, setInviteEmail] = useState("")
   const [inviteName, setInviteName] = useState("")
   const [inviteBusy, setInviteBusy] = useState(false)
@@ -503,18 +747,24 @@ export function CrmPage() {
   const [editRole, setEditRole] = useState("member")
   const authUser = getStoredUser()
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (opts?: { leadsLimit?: "200" | "all" }) => {
+    const leadsLimit = opts?.leadsLimit || leadsLimitModeRef.current
     setLoading(true)
     setError("")
     try {
       const [overviewRes, leadsRes, jobsRes, activityRes] = await Promise.all([
         api<{ ok: true } & Overview>(orgPath("/api/crm/overview")),
-        api<{ ok: true; leads: Lead[] }>(orgPath("/api/crm/leads")),
+        api<{ ok: true; leads: Lead[]; total?: number; truncated?: boolean }>(
+          orgPath("/api/crm/leads", { limit: leadsLimit }),
+        ),
         api<{ ok: true; jobs: Job[] }>(orgPath("/api/crm/jobs", { status: "pending" })),
         api<{ ok: true; activities: Activity[] }>(orgPath("/api/crm/activity", { limit: "20" })),
       ])
       setOverview(overviewRes)
       setLeads(leadsRes.leads)
+      setLeadsTotal(Number(leadsRes.total ?? leadsRes.leads.length))
+      leadsLimitModeRef.current = leadsLimit
+      setLeadsLimitMode(leadsLimit)
       setJobs(jobsRes.jobs)
       setActivities(activityRes.activities)
       setForm((c) => ({ ...c, sequenceId: c.sequenceId || overviewRes.sequence.id }))
@@ -526,6 +776,24 @@ export function CrmPage() {
     }
   }, [])
 
+  async function loadAllLeads() {
+    setLeadsLoadingMore(true)
+    setError("")
+    try {
+      const leadsRes = await api<{ ok: true; leads: Lead[]; total?: number }>(
+        orgPath("/api/crm/leads", { limit: "all" }),
+      )
+      setLeads(leadsRes.leads)
+      setLeadsTotal(Number(leadsRes.total ?? leadsRes.leads.length))
+      leadsLimitModeRef.current = "all"
+      setLeadsLimitMode("all")
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load all leads")
+    } finally {
+      setLeadsLoadingMore(false)
+    }
+  }
+
   useEffect(() => {
     void refresh()
   }, [refresh])
@@ -534,9 +802,14 @@ export function CrmPage() {
     function onWorkspaceChange() {
       setOverview(null)
       setLeads([])
+      setLeadsTotal(0)
+      leadsLimitModeRef.current = "200"
+      setLeadsLimitMode("200")
       setJobs([])
       setActivities([])
       setSelectedSequenceId("")
+      setSequencePlaybooks([])
+      setSequenceGraphKey(0)
       setIntegrations([])
       setAuditLogs([])
       setWaTemplates([])
@@ -544,9 +817,12 @@ export function CrmPage() {
       setSocialPosts([])
       setInboxMessages([])
       setGoogleInsights(null)
+      setSavedPlans([])
+      setSavedPlansChart(null)
+      setSelectedSavedPlanId(null)
       setNotice("")
       setError("")
-      void refresh()
+      void refresh({ leadsLimit: "200" })
     }
     window.addEventListener(WORKSPACE_CHANGE_EVENT, onWorkspaceChange)
     return () => window.removeEventListener(WORKSPACE_CHANGE_EVENT, onWorkspaceChange)
@@ -562,7 +838,7 @@ export function CrmPage() {
       sequence: SequenceRow
       steps: SeqStep[]
       graph: SequenceGraph
-    }>(orgPath(`/api/crm/sequences?id=${selectedSequenceId}`, { action: "graph" }))
+    }>(orgPath("/api/crm/sequences", { id: selectedSequenceId, action: "graph" }))
       .then((detail) => {
         if (cancelled) return
         setDraftName(detail.sequence.name)
@@ -577,11 +853,13 @@ export function CrmPage() {
             })),
           ),
         )
+        setSequenceGraphKey((k) => k + 1)
       })
       .catch((err) => {
         if (cancelled) return
         setError(err instanceof Error ? err.message : "Could not load sequence")
         setSequenceGraph(blankGraph())
+        setSequenceGraphKey((k) => k + 1)
       })
       .finally(() => {
         if (!cancelled) setSequenceLoading(false)
@@ -599,9 +877,20 @@ export function CrmPage() {
       sequences?: SequenceRow[]
     }>(orgPath("/api/crm/sequences")).then((data) => {
       setSequenceTemplates(data.templates || [])
-      if (!selectedSequenceId && data.sequences?.[0]?.id) setSelectedSequenceId(data.sequences[0].id)
+      if (data.sequences?.length) setSequencePlaybooks(data.sequences)
+      if (!selectedSequenceId && data.sequences?.[0]?.id) {
+        setSequenceLoading(true)
+        setSelectedSequenceId(data.sequences[0].id)
+      }
     })
   }, [nav, selectedSequenceId])
+
+  function onSelectSequencePlaybook(id: string) {
+    if (!id || id === selectedSequenceId) return
+    setSequenceLoading(true)
+    setSequenceTestLog([])
+    setSelectedSequenceId(id)
+  }
 
   async function onSaveSequenceGraph() {
     if (!selectedSequenceId) return
@@ -660,9 +949,24 @@ export function CrmPage() {
         { method: "POST", body: JSON.stringify(payload) },
       )
       setNewSequenceOpen(false)
+      setSequenceLoading(true)
+      setSequencePlaybooks((rows) => {
+        const next = [...rows]
+        if (!next.some((s) => s.id === created.sequence.id)) {
+          next.unshift({
+            id: created.sequence.id,
+            name: created.sequence.name,
+            is_default: false,
+            step_count: created.graph?.nodes?.filter((n) => n.type === "email" || n.type === "whatsapp").length,
+          })
+        }
+        return next
+      })
       setSelectedSequenceId(created.sequence.id)
       setDraftName(created.sequence.name)
       setSequenceGraph(normalizeGraph(created.graph))
+      setSequenceGraphKey((k) => k + 1)
+      setSequenceLoading(false)
       setNotice(`Created “${created.sequence.name}”`)
       await refresh()
     } catch (err) {
@@ -674,12 +978,24 @@ export function CrmPage() {
     if (!selectedSequenceId) return
     try {
       const created = await api<{ ok: true; sequence: SequenceRow; graph: SequenceGraph }>(
-        orgPath(`/api/crm/sequences?id=${selectedSequenceId}`, { action: "duplicate" }),
+        orgPath("/api/crm/sequences", { id: selectedSequenceId, action: "duplicate" }),
         { method: "POST", body: "{}" },
       )
+      setSequenceLoading(true)
+      setSequencePlaybooks((rows) => [
+        {
+          id: created.sequence.id,
+          name: created.sequence.name,
+          is_default: false,
+          step_count: created.graph?.nodes?.filter((n) => n.type === "email" || n.type === "whatsapp").length,
+        },
+        ...rows,
+      ])
       setSelectedSequenceId(created.sequence.id)
       setDraftName(created.sequence.name)
       setSequenceGraph(normalizeGraph(created.graph))
+      setSequenceGraphKey((k) => k + 1)
+      setSequenceLoading(false)
       setNotice(`Duplicated as “${created.sequence.name}”`)
       await refresh()
     } catch (err) {
@@ -690,10 +1006,12 @@ export function CrmPage() {
   async function onDeleteSequence() {
     if (!selectedSequenceId) return
     try {
-      await api(orgPath(`/api/crm/sequences?id=${selectedSequenceId}`, { action: "delete" }), {
+      const removedId = selectedSequenceId
+      await api(orgPath("/api/crm/sequences", { id: removedId, action: "delete" }), {
         method: "POST",
         body: "{}",
       })
+      setSequencePlaybooks((rows) => rows.filter((s) => s.id !== removedId))
       setSelectedSequenceId("")
       setSequenceGraph(blankGraph())
       setNotice("Sequence archived")
@@ -769,10 +1087,49 @@ export function CrmPage() {
   }, [])
 
   useEffect(() => {
-    if (nav !== "settings" && nav !== "replies" && nav !== "analytics") return
-    if (nav === "settings") void refreshIntegrations()
-    void refreshChannels()
+    if (nav !== "settings" && nav !== "plugins" && nav !== "replies" && nav !== "analytics") return
+    if (nav === "settings" || nav === "plugins") void refreshIntegrations()
+    if (nav !== "plugins") void refreshChannels()
   }, [nav, refreshIntegrations, refreshChannels])
+
+  useEffect(() => {
+    const connected = searchParams.get("connected")
+    if (!connected) return
+    setNotice(`${connected.replace(/_/g, " ")} connected via Google.`)
+    setNav("plugins")
+    void refreshIntegrations()
+    setSearchParams(
+      (prev) => {
+        const params = new URLSearchParams(prev)
+        params.delete("connected")
+        if (!params.get("nav")) params.set("nav", "plugins")
+        return params
+      },
+      { replace: true },
+    )
+  }, [searchParams, setSearchParams, setNav, refreshIntegrations])
+
+  useEffect(() => {
+    const oauthError = searchParams.get("oauth_error")
+    if (!oauthError) return
+    setOauthFail({
+      code: oauthError,
+      description: searchParams.get("oauth_error_description") || "",
+      provider: searchParams.get("oauth_provider") || "gmail",
+    })
+    setNav("plugins")
+    setSearchParams(
+      (prev) => {
+        const params = new URLSearchParams(prev)
+        params.delete("oauth_error")
+        params.delete("oauth_error_description")
+        params.delete("oauth_provider")
+        if (!params.get("nav")) params.set("nav", "plugins")
+        return params
+      },
+      { replace: true },
+    )
+  }, [searchParams, setSearchParams, setNav])
 
   const refreshMembers = useCallback(async () => {
     setMembersLoading(true)
@@ -793,6 +1150,299 @@ export function CrmPage() {
     if (nav !== "users" && nav !== "leads") return
     void refreshMembers()
   }, [nav, refreshMembers])
+
+  const refreshStreams = useCallback(async () => {
+    setStreamsLoading(true)
+    setError("")
+    try {
+      const data = await api<{ ok: true; streams: OrgStream[] }>(orgPath("/api/crm/streams"))
+      setStreams(data.streams || [])
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load streams")
+      setStreams([])
+    } finally {
+      setStreamsLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (nav !== "streams" && nav !== "leads" && nav !== "settings" && nav !== "sequences") return
+    void refreshStreams()
+  }, [nav, refreshStreams])
+
+  const seedWorkspaceProfileLocal = useCallback(() => {
+    const ws = getActiveWorkspace()
+    const slug = ws.slug || ws.id || ""
+    if (!slug) return
+    setWorkspaceNameDraft((current) => current.trim() || ws.name || slug)
+    setWorkspaceTimezone((current) => current.trim() || ws.timezone || "Asia/Kolkata")
+    setWorkspaceBranding((current) =>
+      mergeBranding(current, {
+        logoUrl: ws.logoUrl || "",
+        website: ws.websiteUrl || "",
+      }, defaultsFromSite(slug)),
+    )
+  }, [])
+
+  const refreshWorkspaceProfile = useCallback(async () => {
+    seedWorkspaceProfileLocal()
+    setWorkspaceProfileLoading(true)
+    setWorkspaceProfileError("")
+    try {
+      const profile = await fetchWorkspaceProfile()
+      const ws = getActiveWorkspace()
+      const slug = profile.slug || ws.slug || ws.id || ""
+      setWorkspaceNameDraft(profile.name || ws.name || slug)
+      setWorkspaceTimezone(profile.timezone || ws.timezone || "Asia/Kolkata")
+      setWorkspaceBranding(
+        mergeBranding(
+          profile.branding,
+          {
+            logoUrl: ws.logoUrl || "",
+            website: ws.websiteUrl || "",
+          },
+          defaultsFromSite(slug),
+        ),
+      )
+    } catch (err) {
+      seedWorkspaceProfileLocal()
+      setWorkspaceProfileError(err instanceof Error ? err.message : "Could not load workspace info")
+    } finally {
+      setWorkspaceProfileLoading(false)
+    }
+  }, [seedWorkspaceProfileLocal])
+
+  useEffect(() => {
+    if (nav !== "settings" || settingsTab !== "general") return
+    void refreshWorkspaceProfile()
+  }, [nav, settingsTab, refreshWorkspaceProfile])
+
+  useEffect(() => {
+    if (nav !== "settings" || settingsTab !== "general") return
+    function onWorkspaceChange() {
+      void refreshWorkspaceProfile()
+    }
+    window.addEventListener(WORKSPACE_CHANGE_EVENT, onWorkspaceChange)
+    return () => window.removeEventListener(WORKSPACE_CHANGE_EVENT, onWorkspaceChange)
+  }, [nav, settingsTab, refreshWorkspaceProfile])
+
+  async function onSaveWorkspaceProfile(event: FormEvent) {
+    event.preventDefault()
+    setWorkspaceProfileBusy(true)
+    setWorkspaceProfileError("")
+    setWorkspaceProfileNotice("")
+    try {
+      const profile = await saveWorkspaceProfile({
+        name: workspaceNameDraft,
+        timezone: workspaceTimezone,
+        branding: workspaceBranding,
+      })
+      setWorkspaceNameDraft(profile.name)
+      setWorkspaceTimezone(profile.timezone)
+      setWorkspaceBranding({ ...EMPTY_WORKSPACE_BRANDING, ...profile.branding })
+      setWorkspaceProfileNotice("Workspace info saved")
+    } catch (err) {
+      setWorkspaceProfileError(err instanceof Error ? err.message : "Could not save workspace info")
+    } finally {
+      setWorkspaceProfileBusy(false)
+    }
+  }
+
+  function onWorkspaceLogoFile(file: File | null) {
+    if (!file) return
+    if (!file.type.startsWith("image/")) {
+      setWorkspaceProfileError("Choose an image file (PNG, JPG, WebP, or SVG)")
+      return
+    }
+    if (file.size > 480_000) {
+      setWorkspaceProfileError("Logo must be under 480KB")
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = () => {
+      const result = typeof reader.result === "string" ? reader.result : ""
+      if (!result.startsWith("data:image/")) {
+        setWorkspaceProfileError("Could not read logo file")
+        return
+      }
+      setWorkspaceBranding((c) => ({ ...c, logoUrl: result }))
+      setWorkspaceProfileError("")
+      setWorkspaceProfileNotice("")
+    }
+    reader.onerror = () => setWorkspaceProfileError("Could not read logo file")
+    reader.readAsDataURL(file)
+  }
+
+  const refreshNotepad = useCallback(async () => {
+    setNotepadLoading(true)
+    setError("")
+    try {
+      const data = await api<{
+        ok: true
+        stickyEnabled: boolean
+        scratch: NotepadNote | null
+        notes: NotepadNote[]
+      }>(orgPath("/api/crm/notes"))
+      setStickyEnabled(data.stickyEnabled !== false)
+      setScratchBody(data.scratch?.body || "")
+      setStickyNotes(data.notes || [])
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load notepad")
+      setStickyNotes([])
+    } finally {
+      setNotepadLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (nav !== "notepad") return
+    void refreshNotepad()
+  }, [nav, refreshNotepad])
+
+  useEffect(() => {
+    return () => {
+      if (scratchSaveTimer.current) clearTimeout(scratchSaveTimer.current)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!notice) return
+    const t = window.setTimeout(() => setNotice(""), 6000)
+    return () => window.clearTimeout(t)
+  }, [notice])
+
+  useEffect(() => {
+    if (!error) return
+    const t = window.setTimeout(() => setError(""), 9000)
+    return () => window.clearTimeout(t)
+  }, [error])
+
+  function queueScratchSave(body: string) {
+    setScratchBody(body)
+    if (scratchSaveTimer.current) clearTimeout(scratchSaveTimer.current)
+    scratchSaveTimer.current = setTimeout(() => {
+      void (async () => {
+        setScratchSaving(true)
+        try {
+          await api(orgPath("/api/crm/notes", { action: "scratch" }), {
+            method: "POST",
+            body: JSON.stringify({ body }),
+          })
+        } catch (err) {
+          setError(err instanceof Error ? err.message : "Could not save scratch pad")
+        } finally {
+          setScratchSaving(false)
+        }
+      })()
+    }, 700)
+  }
+
+  async function onToggleStickyMode() {
+    const next = !stickyEnabled
+    setStickyEnabled(next)
+    setNotepadBusy(true)
+    setError("")
+    try {
+      await api(orgPath("/api/crm/notes", { action: "settings" }), {
+        method: "POST",
+        body: JSON.stringify({ stickyEnabled: next }),
+      })
+      setNotice(next ? "Sticky notes enabled" : "Sticky notes disabled")
+    } catch (err) {
+      setStickyEnabled(!next)
+      setError(err instanceof Error ? err.message : "Could not update sticky setting")
+    } finally {
+      setNotepadBusy(false)
+    }
+  }
+
+  async function onSaveStickyNote(event: FormEvent) {
+    event.preventDefault()
+    if (!noteDraft.title.trim() && !noteDraft.body.trim()) {
+      setError("Add a title or note body")
+      return
+    }
+    setNotepadBusy(true)
+    setError("")
+    setNotice("")
+    try {
+      if (editingNoteId) {
+        await api(orgPath("/api/crm/notes", { id: editingNoteId }), {
+          method: "PATCH",
+          body: JSON.stringify({
+            title: noteDraft.title,
+            body: noteDraft.body,
+            color: noteDraft.color,
+            isSticky: true,
+          }),
+        })
+        setNotice("Sticky updated")
+      } else {
+        await api(orgPath("/api/crm/notes"), {
+          method: "POST",
+          body: JSON.stringify({
+            title: noteDraft.title,
+            body: noteDraft.body,
+            color: noteDraft.color,
+            isSticky: true,
+            sortOrder: stickyNotes.length,
+          }),
+        })
+        setNotice("Sticky added")
+      }
+      setNoteDraft({ title: "", body: "", color: "yellow" })
+      setEditingNoteId(null)
+      await refreshNotepad()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save note")
+    } finally {
+      setNotepadBusy(false)
+    }
+  }
+
+  function startEditSticky(note: NotepadNote) {
+    setEditingNoteId(note.id)
+    setNoteDraft({
+      title: note.title || "",
+      body: note.body || "",
+      color: note.color || "yellow",
+    })
+  }
+
+  async function onToggleNoteActive(note: NotepadNote) {
+    setNotepadBusy(true)
+    setError("")
+    try {
+      await api(orgPath("/api/crm/notes", { id: note.id }), {
+        method: "PATCH",
+        body: JSON.stringify({ isActive: !note.is_active }),
+      })
+      await refreshNotepad()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update note")
+    } finally {
+      setNotepadBusy(false)
+    }
+  }
+
+  async function onDeleteSticky(note: NotepadNote) {
+    if (!window.confirm(`Delete sticky “${note.title || "Untitled"}”?`)) return
+    setNotepadBusy(true)
+    setError("")
+    try {
+      await api(orgPath("/api/crm/notes", { id: note.id }), { method: "DELETE" })
+      if (editingNoteId === note.id) {
+        setEditingNoteId(null)
+        setNoteDraft({ title: "", body: "", color: "yellow" })
+      }
+      setNotice("Sticky deleted")
+      await refreshNotepad()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete note")
+    } finally {
+      setNotepadBusy(false)
+    }
+  }
 
   async function onInviteMember(event: FormEvent) {
     event.preventDefault()
@@ -829,6 +1479,88 @@ export function CrmPage() {
     setEditName(member.name || "")
     setEditRole(member.role || "member")
     setError("")
+  }
+
+  async function onSaveStream(event: FormEvent) {
+    event.preventDefault()
+    setStreamBusy(true)
+    setError("")
+    setNotice("")
+    try {
+      if (editingStreamId) {
+        await api(orgPath("/api/crm/streams", { id: editingStreamId }), {
+          method: "PATCH",
+          body: JSON.stringify({
+            name: streamName,
+            description: streamDescription || undefined,
+          }),
+        })
+        setNotice("Stream updated")
+      } else {
+        await api(orgPath("/api/crm/streams"), {
+          method: "POST",
+          body: JSON.stringify({
+            name: streamName,
+            description: streamDescription || undefined,
+            sortOrder: streams.length,
+          }),
+        })
+        setNotice("Stream added")
+      }
+      setStreamName("")
+      setStreamDescription("")
+      setEditingStreamId(null)
+      await refreshStreams()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save stream")
+    } finally {
+      setStreamBusy(false)
+    }
+  }
+
+  function startEditStream(stream: OrgStream) {
+    setEditingStreamId(stream.id)
+    setStreamName(stream.name)
+    setStreamDescription(stream.description || "")
+    setError("")
+  }
+
+  async function onToggleStream(stream: OrgStream) {
+    setStreamBusy(true)
+    setError("")
+    try {
+      await api(orgPath("/api/crm/streams", { id: stream.id }), {
+        method: "PATCH",
+        body: JSON.stringify({ isActive: !stream.is_active }),
+      })
+      await refreshStreams()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update stream")
+    } finally {
+      setStreamBusy(false)
+    }
+  }
+
+  async function onDeleteStream(stream: OrgStream) {
+    if (!window.confirm(`Remove stream “${stream.name}”? Existing leads keep their history (stream cleared).`)) {
+      return
+    }
+    setStreamBusy(true)
+    setError("")
+    try {
+      await api(orgPath("/api/crm/streams", { id: stream.id }), { method: "DELETE" })
+      if (editingStreamId === stream.id) {
+        setEditingStreamId(null)
+        setStreamName("")
+        setStreamDescription("")
+      }
+      setNotice("Stream removed")
+      await refreshStreams()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete stream")
+    } finally {
+      setStreamBusy(false)
+    }
   }
 
   async function onSaveMember(memberId: string) {
@@ -898,10 +1630,38 @@ export function CrmPage() {
   }
 
   async function openConnectModal(provider: string) {
+    const card = integrations.find((i) => i.provider === provider)
+    if (card?.comingSoon || card?.status === "coming_soon") {
+      setNotice(`${card.name} is coming soon — check Plugins later.`)
+      return
+    }
     setIntegrationBusy(provider)
     setConnectError("")
     setError("")
     try {
+      // Claude-style: Gmail / Calendar always go to Google account chooser — never the paste-credentials form.
+      const googleOneClick = provider === "gmail" || provider === "google_calendar"
+      if (googleOneClick || card?.oauthRedirect) {
+        try {
+          const started = await api<{ ok: true; url: string }>(
+            orgPath("/api/crm/oauth-google", {
+              action: "start",
+              provider,
+              returnTo: "/crm?nav=plugins",
+            }),
+          )
+          if (!started.url) throw new Error("OAuth URL missing")
+          window.location.assign(started.url)
+          return
+        } catch (oauthErr) {
+          const msg = oauthErr instanceof Error ? oauthErr.message : "Google OAuth failed"
+          setError(
+            `${msg} Add GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET to .env.local, set Google redirect URI to http://localhost:5173/api/crm/google-oauth-callback, then restart npm run dev.`,
+          )
+          return
+        }
+      }
+
       const data = await api<{ ok: true; schema: ConnectSchema }>(
         orgPath(`/api/crm/integrations?provider=${provider}&action=schema`),
       )
@@ -978,6 +1738,29 @@ export function CrmPage() {
     }))
   }, [overview?.steps, jobs])
 
+  const filteredLeads = useMemo(() => {
+    if (leadStreamFilter === "all") return leads
+    if (leadStreamFilter === "unassigned") return leads.filter((l) => !l.stream_id)
+    return leads.filter((l) => l.stream_id === leadStreamFilter)
+  }, [leads, leadStreamFilter])
+
+  const leadStreamFilterOptions = useMemo(() => {
+    const active = streams.filter((s) => s.is_active)
+    const counts = new Map<string, number>()
+    let unassigned = 0
+    for (const lead of leads) {
+      if (!lead.stream_id) {
+        unassigned += 1
+        continue
+      }
+      counts.set(lead.stream_id, (counts.get(lead.stream_id) || 0) + 1)
+    }
+    return {
+      unassigned,
+      streams: active.map((s) => ({ ...s, count: counts.get(s.id) || 0 })),
+    }
+  }, [leads, streams])
+
   const emailsSent = activities.filter((a) => a.activity_type === "email_sent")
 
   const jobsByDay = useMemo(() => {
@@ -1018,37 +1801,239 @@ export function CrmPage() {
   const selectedOccasions = occasionsByDay.get(selectedDay) || []
   const todayKey = dayKey(new Date())
 
+  function resetLeadForm() {
+    setEditingLeadId(null)
+    setForm({
+      ...emptyForm,
+      sequenceId: overview?.sequence.id || "",
+      streamId: "all",
+    })
+  }
+
+  function startEditLead(lead: Lead) {
+    setEditingLeadId(lead.id)
+    setViewingLead(null)
+    setForm({
+      ...emptyForm,
+      organisationName: lead.organisation_name || "",
+      contactName: lead.contact_name || "",
+      email: lead.contact_email || "",
+      phone: lead.contact_phone || "",
+      source: lead.source_channel || lead.source || "manual",
+      sourceChannel: lead.source_channel || lead.source || "manual",
+      sourceDetail: lead.source_detail || "",
+      assignedUserId: lead.assigned_user_id || "",
+      streamId: lead.stream_id || "all",
+      notes: lead.notes || "",
+      sequenceId: overview?.sequence.id || "",
+      optedInWhatsapp: false,
+    })
+    setLeadsTab("add")
+  }
+
+  async function onViewLead(lead: Lead) {
+    setLeadActionBusy(lead.id)
+    setError("")
+    try {
+      const data = await api<{ ok: true; lead: Lead }>(orgPath("/api/crm/leads", { id: lead.id }))
+      setViewingLead(data.lead)
+    } catch (err) {
+      setViewingLead(lead)
+      setError(err instanceof Error ? err.message : "Could not load lead")
+    } finally {
+      setLeadActionBusy(null)
+    }
+  }
+
+  async function onDeleteLead(lead: Lead) {
+    if (!window.confirm(`Delete lead “${lead.organisation_name}”? This cannot be undone.`)) return
+    setLeadActionBusy(lead.id)
+    setError("")
+    setNotice("")
+    try {
+      await api(orgPath("/api/crm/leads", { id: lead.id }), { method: "DELETE" })
+      if (viewingLead?.id === lead.id) setViewingLead(null)
+      if (editingLeadId === lead.id) resetLeadForm()
+      setNotice("Lead deleted")
+      await refresh()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete lead")
+    } finally {
+      setLeadActionBusy(null)
+    }
+  }
+
   async function onCreateLead(event: FormEvent) {
     event.preventDefault()
     setSaving(true)
     setError("")
     setNotice("")
     try {
-      const result = await api<{ ok: true; lead: { id: string }; jobsScheduled: number }>(
-        orgPath("/api/crm/leads"),
-        {
-          method: "POST",
-          body: JSON.stringify({
-            ...form,
-            sequenceId: form.sequenceId || overview?.sequence.id,
-            sourceChannel: form.sourceChannel || form.source,
-            sourceDetail: form.sourceDetail || undefined,
-            assignedUserId: form.assignedUserId || undefined,
-            notes: form.notes || undefined,
-            optedInWhatsapp: form.optedInWhatsapp,
-            utmSource: form.utmSource || undefined,
-            utmCampaign: form.utmCampaign || undefined,
-          }),
-        },
-      )
-      setForm({ ...emptyForm, sequenceId: form.sequenceId || overview?.sequence.id || "" })
-      setNotice(`Lead saved. ${result.jobsScheduled} follow-ups scheduled — approve a draft or send now.`)
-      setNav("today")
+      const body = {
+        ...form,
+        sequenceId: form.sequenceId || overview?.sequence.id,
+        sourceChannel: form.sourceChannel || form.source,
+        sourceDetail: form.sourceDetail || undefined,
+        assignedUserId: form.assignedUserId || undefined,
+        streamId: form.streamId && form.streamId !== "all" ? form.streamId : "all",
+        notes: form.notes || undefined,
+        optedInWhatsapp: form.optedInWhatsapp,
+        utmSource: form.utmSource || undefined,
+        utmCampaign: form.utmCampaign || undefined,
+      }
+
+      if (editingLeadId) {
+        await api(orgPath("/api/crm/leads", { id: editingLeadId }), {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        })
+        setNotice("Lead updated")
+        resetLeadForm()
+        setLeadsTab("list")
+      } else {
+        const result = await api<{ ok: true; lead: { id: string }; jobsScheduled: number }>(
+          orgPath("/api/crm/leads"),
+          {
+            method: "POST",
+            body: JSON.stringify(body),
+          },
+        )
+        resetLeadForm()
+        setNotice(
+          result.jobsScheduled
+            ? `Lead saved. ${result.jobsScheduled} follow-ups scheduled — approve a draft or send now.`
+            : "Lead saved.",
+        )
+        setLeadsTab("list")
+      }
       await refresh()
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create lead")
+      setError(err instanceof Error ? err.message : editingLeadId ? "Could not update lead" : "Could not create lead")
     } finally {
       setSaving(false)
+    }
+  }
+
+  function onDownloadLeadTemplate() {
+    const ws = getActiveWorkspace()
+    downloadLeadBulkTemplate({
+      workspaceName: ws.name || ws.slug,
+      streams: streams.filter((s) => s.is_active).map((s) => ({ name: s.name, id: s.id, value: s.name })),
+      users: members.map((m) => ({ id: m.id, name: m.name, email: m.email })),
+    })
+  }
+
+  async function onBulkFileSelected(file: File | null) {
+    if (!file) return
+    setError("")
+    setBulkResult(null)
+    setBulkConfirmOpen(false)
+    try {
+      let streamList = streams.filter((s) => s.is_active)
+      if (!streamList.length) {
+        const data = await api<{ ok: true; streams: OrgStream[] }>(orgPath("/api/crm/streams"))
+        const loaded = data.streams || []
+        setStreams(loaded)
+        streamList = loaded.filter((s) => s.is_active)
+      }
+      const buffer = await file.arrayBuffer()
+      const rows = parseLeadBulkFile(buffer)
+      if (!rows.length) throw new Error("No data rows found in the file")
+      const resolved = resolveBulkPreview(
+        rows,
+        streamList.map((s) => ({ id: s.id, name: s.name })),
+      )
+      setBulkPreview(resolved)
+      const fuzzy = resolved.filter((r) => r.streamMatches.some((m) => m.kind === "fuzzy")).length
+      const unmatched = resolved.filter((r) => r.unmatchedHints.length).length
+      const fromService = resolved.filter((r) => r.streamSource === "lead_service_also_pitch").length
+      setNotice(
+        `Preview ready: ${resolved.length} row(s)` +
+          (fromService ? ` · ${fromService} used Lead Service/Also Pitch for stream` : "") +
+          (fuzzy ? ` · ${fuzzy} fuzzy stream match(es)` : "") +
+          (unmatched ? ` · ${unmatched} with unmatched stream hint(s)` : "") +
+          ". Review, then confirm import.",
+      )
+    } catch (err) {
+      setBulkPreview([])
+      setError(err instanceof Error ? err.message : "Could not read spreadsheet")
+    }
+  }
+
+  function onClearBulkPreview() {
+    setBulkPreview([])
+    setBulkConfirmOpen(false)
+    setBulkResult(null)
+    setError("")
+    setNotice("Preview cleared — choose a file to upload again.")
+  }
+
+  function onRequestBulkConfirm() {
+    if (!bulkPreview.length) {
+      setError("Choose a filled template first")
+      return
+    }
+    const missing = bulkPreview.filter((r) => !r.company)
+    if (missing.length) {
+      setError(`Company name is required (missing on row ${missing[0].row})`)
+      return
+    }
+    setError("")
+    setBulkConfirmOpen(true)
+  }
+
+  async function onConfirmBulkUpload() {
+    if (!bulkPreview.length) return
+    setBulkBusy(true)
+    setError("")
+    setNotice("")
+    setBulkResult(null)
+    const payloadRows = bulkRowsToPayload(bulkPreview)
+    const chunkSize = 25
+    const total = payloadRows.length
+    let created = 0
+    let failed = 0
+    const errors: Array<{ row: number; company?: string; error: string }> = []
+    setBulkProgress({ done: 0, total })
+    try {
+      for (let i = 0; i < payloadRows.length; i += chunkSize) {
+        const chunk = payloadRows.slice(i, i + chunkSize)
+        const result = await api<{
+          ok: true
+          created: number
+          failed: number
+          errors: Array<{ row: number; company?: string; error: string }>
+        }>(orgPath("/api/crm/leads", { action: "bulk" }), {
+          method: "POST",
+          body: JSON.stringify({ leads: chunk, scheduleFollowups: true }),
+        })
+        created += result.created || 0
+        failed += result.failed || 0
+        if (result.errors?.length) errors.push(...result.errors)
+        setBulkProgress({ done: Math.min(i + chunk.length, total), total })
+      }
+      setBulkConfirmOpen(false)
+      setBulkResult({ created, failed, errors: errors.slice(0, 100) })
+      setNotice(
+        failed
+          ? `Imported ${created} lead(s); ${failed} failed.`
+          : `Imported ${created} lead(s).`,
+      )
+      if (created) {
+        setBulkPreview([])
+        await refresh()
+      }
+    } catch (err) {
+      setBulkConfirmOpen(false)
+      setBulkResult({ created, failed, errors: errors.slice(0, 100) })
+      setError(
+        err instanceof Error
+          ? `Import stopped after ${created}/${total}: ${err.message}`
+          : `Import stopped after ${created}/${total}`,
+      )
+    } finally {
+      setBulkBusy(false)
+      setBulkProgress(null)
     }
   }
 
@@ -1091,10 +2076,20 @@ export function CrmPage() {
   }
 
   async function onSetDefault(id: string) {
-    await api(orgPath(`/api/crm/sequences?id=${id}&action=default`), { method: "POST", body: "{}" })
-    setSelectedSequenceId(id)
-    setNotice("Default sequence updated.")
-    await refresh()
+    if (!id) return
+    try {
+      await api(orgPath("/api/crm/sequences", { id, action: "default" }), {
+        method: "POST",
+        body: "{}",
+      })
+      setSequencePlaybooks((rows) =>
+        rows.map((s) => ({ ...s, is_default: s.id === id })),
+      )
+      setNotice("Workspace default sequence updated. New leads use this unless they have their own plan.")
+      await refresh()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not set default sequence")
+    }
   }
 
   const briefingBits = [
@@ -1104,6 +2099,354 @@ export function CrmPage() {
       : null,
     emailsSent[0] ? `Last sent: ${emailsSent[0].summary}` : null,
   ].filter(Boolean)
+
+  const refreshAgentBriefing = useCallback(async () => {
+    setAgentBriefingLoading(true)
+    try {
+      const data = await api<{
+        ok: true
+        briefing: string
+        usage?: { total_tokens?: number }
+        source?: string
+        cached?: boolean
+      }>(orgPath("/api/crm/briefing"))
+      setAgentBriefing(data.briefing || "")
+      const tokens = Number(data.usage?.total_tokens || 0)
+      const bits = [
+        data.source === "openai" ? "AI" : "desk",
+        data.cached ? "cached" : null,
+        tokens > 0 ? `${tokens} tok` : null,
+      ].filter(Boolean)
+      setAgentBriefingMeta(bits.join(" · "))
+    } catch {
+      setAgentBriefing("")
+      setAgentBriefingMeta("")
+    } finally {
+      setAgentBriefingLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (nav !== "today" || loading) return
+    void refreshAgentBriefing()
+  }, [nav, loading, refreshAgentBriefing])
+
+  useEffect(() => {
+    if (nav !== "today") return
+    function onWorkspaceChange() {
+      setAgentBriefing("")
+      void refreshAgentBriefing()
+    }
+    window.addEventListener(WORKSPACE_CHANGE_EVENT, onWorkspaceChange)
+    return () => window.removeEventListener(WORKSPACE_CHANGE_EVENT, onWorkspaceChange)
+  }, [nav, refreshAgentBriefing])
+
+  const briefingText =
+    agentBriefing ||
+    (briefingBits.length ? briefingBits.join(" · ") : "No urgent work yet. Add a lead, then approve a draft.")
+
+  async function onAskAgent(event?: FormEvent) {
+    event?.preventDefault()
+    const question = ask.trim()
+    if (!question || askBusy) return
+    setAskBusy(true)
+    setAskError("")
+    setAskAnswer("")
+    setAskMeta("")
+    try {
+      const data = await api<{
+        ok: true
+        answer: string
+        source?: string
+        usage?: { total_tokens?: number; reasoning_tokens?: number }
+        context?: { matchCount?: number; dueCount?: number }
+      }>(orgPath("/api/crm/ask"), {
+        method: "POST",
+        body: JSON.stringify({ question }),
+      })
+      setAskAnswer(data.answer || "")
+      const bits = [
+        data.source === "openai" ? "AI" : data.source === "rules_fallback" ? "desk fallback" : "desk",
+        data.context?.matchCount != null ? `${data.context.matchCount} matches` : null,
+        data.context?.dueCount != null ? `${data.context.dueCount} due` : null,
+        data.usage?.total_tokens ? `${data.usage.total_tokens} tok` : null,
+      ].filter(Boolean)
+      setAskMeta(bits.join(" · "))
+    } catch (err) {
+      setAskError(err instanceof Error ? err.message : "Ask failed")
+    } finally {
+      setAskBusy(false)
+    }
+  }
+
+  async function onAskLeadAgent(lead: Lead) {
+    setLeadPlanLead({
+      id: lead.id,
+      organisation_name: lead.organisation_name,
+      contact_name: lead.contact_name,
+      stream_name: lead.stream_name,
+    })
+    setLeadPlanOpen(true)
+    setLeadPlanBusy(true)
+    setLeadPlanError("")
+    setLeadPlan(null)
+    setLeadPlanMeta("")
+    setLeadPlanSource("")
+    setLeadPlanSequenceName("")
+    setLeadPlanSaveNotice("")
+    try {
+      const data = await api<{
+        ok: true
+        answer: string
+        plan?: {
+          summary: string
+          scheduleNote: string
+          sendTime: string
+          timezoneHint: string
+          nextAction: string
+          steps: Array<{
+            day: number
+            title: string
+            channel: string
+            subject: string
+            body: string
+          }>
+        }
+        source?: string
+        usage?: { total_tokens?: number }
+        sequence?: { name?: string }
+        lead?: {
+          organisation_name?: string | null
+          contact_name?: string | null
+          stream_name?: string | null
+        }
+      }>(orgPath("/api/crm/ask", { action: "lead-plan" }), {
+        method: "POST",
+        body: JSON.stringify({ leadId: lead.id }),
+      })
+      if (data.plan) setLeadPlan(data.plan)
+      setLeadPlanSource(data.source || "")
+      setLeadPlanSequenceName(data.sequence?.name || "")
+      if (data.lead) {
+        setLeadPlanLead({
+          id: lead.id,
+          organisation_name: data.lead.organisation_name || lead.organisation_name,
+          contact_name: data.lead.contact_name || lead.contact_name,
+          stream_name: data.lead.stream_name || lead.stream_name,
+        })
+      }
+      const bits = [
+        data.source === "openai" ? "AI" : data.source === "rules_fallback" ? "desk fallback" : "desk",
+        data.sequence?.name ? data.sequence.name : null,
+        data.usage?.total_tokens ? `${data.usage.total_tokens} tok` : null,
+      ].filter(Boolean)
+      setLeadPlanMeta(bits.join(" · "))
+    } catch (err) {
+      setLeadPlanError(err instanceof Error ? err.message : "Could not build lead plan")
+    } finally {
+      setLeadPlanBusy(false)
+    }
+  }
+
+  const loadSavedPlans = useCallback(async () => {
+    setSavedPlansLoading(true)
+    try {
+      const data = await api<{
+        ok: true
+        plans: Array<{
+          id: string
+          title: string
+          summary: string
+          status: string
+          sequenceName?: string
+          sequenceId?: string
+          updatedAt?: string
+          lead: {
+            id: string
+            organisation_name?: string
+            contact_name?: string
+            stream_name?: string
+          }
+          plan: {
+            summary: string
+            scheduleNote: string
+            sendTime: string
+            timezoneHint: string
+            nextAction: string
+            steps: Array<{
+              day: number
+              title: string
+              channel: string
+              subject: string
+              body: string
+            }>
+          }
+        }>
+        chart: {
+          total: number
+          byStatus: Record<string, number>
+          byChannel: Record<string, number>
+          stepDays: Record<string, number>
+        }
+      }>(orgPath("/api/crm/plans"))
+      setSavedPlans(data.plans || [])
+      setSavedPlansChart(data.chart || null)
+      setSelectedSavedPlanId((prev) => {
+        if (prev && (data.plans || []).some((p) => p.id === prev)) return prev
+        setSelectedPlanStepIndex(0)
+        setPlanStepPreviewOpen(true)
+        return data.plans?.[0]?.id ?? null
+      })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load plans")
+    } finally {
+      setSavedPlansLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (nav !== "plans") return
+    void loadSavedPlans()
+  }, [nav, loadSavedPlans])
+
+  async function onSaveLeadPlan() {
+    if (!leadPlan || !leadPlanLead?.id) return
+    setLeadPlanSaving(true)
+    setLeadPlanSaveNotice("")
+    try {
+      const data = await api<{
+        ok: true
+        plan: { id: string; title: string }
+      }>(orgPath("/api/crm/plans"), {
+        method: "POST",
+        body: JSON.stringify({
+          leadId: leadPlanLead.id,
+          title: `${leadPlanLead.organisation_name || "Lead"} outreach plan`,
+          sequenceName: leadPlanSequenceName,
+          source: leadPlanSource,
+          status: "saved",
+          plan: leadPlan,
+        }),
+      })
+      setNotice(`Saved plan: ${data.plan?.title || "Outreach plan"}`)
+      setLeadPlanOpen(false)
+      setLeadPlanSaveNotice("")
+      if (nav === "plans") void loadSavedPlans()
+    } catch (err) {
+      setLeadPlanError(err instanceof Error ? err.message : "Could not save plan")
+    } finally {
+      setLeadPlanSaving(false)
+    }
+  }
+
+  async function onDeleteSavedPlan(planId: string) {
+    try {
+      await api(orgPath("/api/crm/plans", { id: planId }), { method: "DELETE" })
+      setNotice("Plan deleted")
+      if (selectedSavedPlanId === planId) setSelectedSavedPlanId(null)
+      void loadSavedPlans()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete plan")
+    }
+  }
+
+  async function onApprovePlanAsSequence(planRow: (typeof savedPlans)[number]) {
+    if (!planRow.plan.steps?.length) {
+      setError("This plan has no steps to convert into a sequence")
+      return
+    }
+    setPlanApproving(true)
+    setError("")
+    try {
+      const leadName = planRow.lead.organisation_name || planRow.title || "Lead"
+      const planNumber =
+        savedPlans.filter((p) => p.lead.id === planRow.lead.id).findIndex((p) => p.id === planRow.id) + 1 || 1
+      const sequenceName = `${leadName} · Plan #${planNumber}`
+      const graph = graphFromOutreachPlan(planRow.plan, sequenceName)
+
+      const created = await api<{ ok: true; sequence: SequenceRow; graph: SequenceGraph }>(
+        orgPath("/api/crm/sequences", { action: "create" }),
+        {
+          method: "POST",
+          body: JSON.stringify({
+            mode: "blank",
+            name: sequenceName,
+            graph,
+          }),
+        },
+      )
+
+      await api(orgPath("/api/crm/plans", { id: planRow.id }), {
+        method: "PATCH",
+        body: JSON.stringify({
+          status: "approved",
+          sequenceId: created.sequence.id,
+          sequenceName: created.sequence.name,
+        }),
+      })
+
+      setSequencePlaybooks((rows) => {
+        if (rows.some((s) => s.id === created.sequence.id)) return rows
+        return [
+          {
+            id: created.sequence.id,
+            name: created.sequence.name,
+            is_default: false,
+            step_count: created.graph?.nodes?.filter((n) => n.type === "email" || n.type === "whatsapp").length,
+          },
+          ...rows,
+        ]
+      })
+      setSequenceLoading(true)
+      setSelectedSequenceId(created.sequence.id)
+      setDraftName(created.sequence.name)
+      setSequenceGraph(normalizeGraph(created.graph))
+      setSequenceGraphKey((k) => k + 1)
+      setNotice(`Approved — created sequence “${created.sequence.name}” with wait delays`)
+      await refresh()
+      await loadSavedPlans()
+
+      setPlanDefaultPrompt({
+        planId: planRow.id,
+        leadId: planRow.lead.id,
+        leadName,
+        sequenceId: created.sequence.id,
+        sequenceName: created.sequence.name,
+      })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not approve plan")
+    } finally {
+      setPlanApproving(false)
+    }
+  }
+
+  async function onConfirmLeadDefaultSequence(useAsDefault: boolean) {
+    const prompt = planDefaultPrompt
+    setPlanDefaultPrompt(null)
+    if (!prompt || !useAsDefault) {
+      if (prompt) {
+        setNav("sequences")
+        setNotice(`Sequence “${prompt.sequenceName}” is ready in Sequences`)
+      }
+      return
+    }
+    try {
+      await api(orgPath("/api/crm/plans", { action: "prefer-sequence" }), {
+        method: "POST",
+        body: JSON.stringify({
+          leadId: prompt.leadId,
+          sequenceId: prompt.sequenceId,
+        }),
+      })
+      setNav("sequences")
+      setNotice(
+        `“${prompt.sequenceName}” is assigned only to ${prompt.leadName}. Other leads still use the workspace default.`,
+      )
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not set lead default sequence")
+      setNav("sequences")
+    }
+  }
 
   return (
     <div>
@@ -1116,6 +2459,7 @@ export function CrmPage() {
           sequences: overview?.sequences?.length ?? 0,
           replies: inboxMessages.length,
           pipeline: metrics?.active_followups ?? 0,
+          plans: savedPlans.length,
           approvals: dueJobs.length,
         }}
         sentToday={metrics?.emails_logged ?? 0}
@@ -1131,29 +2475,47 @@ export function CrmPage() {
               replies: inboxMessages.length,
               pipeline: metrics?.active_followups ?? 0,
               analytics: metrics?.emails_logged ?? 0,
+              plans: savedPlans.length || undefined,
             }}
             compact={nav === "sequences"}
           />
-          <label className="flex items-center gap-2 rounded-2xl bg-[var(--app-input)] px-3.5 py-2.5">
-            <Search className="size-3.5 text-[color:var(--app-faint)]" />
-            <input
-              value={ask}
-              onChange={(e) => setAsk(e.target.value)}
-              placeholder="Ask the agent: which NGOs haven't replied in 10 days?"
-              className="w-full bg-transparent text-[13px] text-[var(--app-ink)] outline-none placeholder:text-[color:var(--app-faint)]"
-            />
-            <Sparkles className="size-3.5 text-[#f04420]" />
-          </label>
+          <form onSubmit={onAskAgent} className="space-y-2">
+            <label className="flex items-center gap-2 rounded-2xl bg-[var(--app-input)] px-3.5 py-2.5">
+              <Search className="size-3.5 shrink-0 text-[color:var(--app-faint)]" />
+              <input
+                value={ask}
+                onChange={(e) => setAsk(e.target.value)}
+                placeholder="Ask the agent: which leads haven't replied in 10 days?"
+                disabled={askBusy}
+                className="w-full bg-transparent text-[13px] text-[var(--app-ink)] outline-none placeholder:text-[color:var(--app-faint)] disabled:opacity-60"
+              />
+              <button
+                type="submit"
+                disabled={askBusy || !ask.trim()}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#f04420] px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-50"
+              >
+                {askBusy ? <LoaderCircle className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
+                {askBusy ? "Asking…" : "Ask"}
+              </button>
+            </label>
+            {askError ? (
+              <p className="rounded-xl border border-[#e8a39a] bg-[#fde8e4] px-3 py-2 text-[12px] text-[#9b2c1f]">
+                {askError}
+              </p>
+            ) : null}
+            {askAnswer ? (
+              <div className="rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-panel)] px-3.5 py-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[color:var(--app-faint)]">
+                    Agent answer
+                  </p>
+                  {askMeta ? <p className="text-[10px] text-[color:var(--app-faint)]">{askMeta}</p> : null}
+                </div>
+                <p className="mt-1 text-[13px] leading-relaxed text-[var(--app-ink)]">{askAnswer}</p>
+              </div>
+            ) : null}
+          </form>
         </div>
-
-        {error ? (
-          <p className="mb-2 rounded-xl border border-red-400/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-200">{error}</p>
-        ) : null}
-        {notice ? (
-          <p className="mb-2 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-[12px] text-emerald-200">
-            {notice}
-          </p>
-        ) : null}
 
         {nav === "today" ? (
           <CrmStage className="space-y-2.5">
@@ -1195,12 +2557,13 @@ export function CrmPage() {
                 <div className="min-w-0 flex-1">
                   <p className="text-[12px] font-medium">
                     Agent briefing
+                    {agentBriefingMeta ? (
+                      <span className="ml-2 text-[10px] font-normal text-[color:var(--app-faint)]">
+                        {agentBriefingMeta}
+                      </span>
+                    ) : null}
                     <span className="ml-2 font-normal text-[color:var(--app-muted)]">
-                      {loading
-                        ? "Loading…"
-                        : briefingBits.length
-                          ? briefingBits.join(" · ")
-                          : "No urgent work yet. Add a lead, then approve a draft."}
+                      {loading || agentBriefingLoading ? "Loading…" : briefingText}
                     </span>
                   </p>
                 </div>
@@ -1408,191 +2771,731 @@ export function CrmPage() {
 
         {nav === "leads" ? (
           <div className="space-y-3">
-            <div>
-              <h1 className="text-xl font-semibold tracking-tight">Leads</h1>
-              <p className="text-[12px] text-[color:var(--app-muted)]">
-                Who you’re selling to — enroll them into Sequences next.
-              </p>
-            </div>
-          <div className="grid gap-4 xl:grid-cols-[0.95fr_1.05fr]">
-            <CrmPanel tint="dark" className="p-4">
-              <h2 className="text-base font-semibold">New lead</h2>
-              <p className="mt-1 text-sm text-[color:var(--app-muted)]">
-                Capture where they came from, who owns follow-up, and any notes.
-              </p>
-              <form onSubmit={onCreateLead} className="mt-4 space-y-3">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h1 className="text-xl font-semibold tracking-tight">Leads</h1>
+                <p className="text-[12px] text-[color:var(--app-muted)]">
+                  Workspace leads — list, add, view, edit, or delete.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
                 {(
                   [
-                    ["organisationName", "Organisation", "e.g. Resolve"],
-                    ["contactName", "Contact name", "e.g. Sandesh"],
-                    ["email", "Email", "name@company.org"],
-                    ["phone", "Phone", "Optional"],
+                    ["list", "Leads"],
+                    ["add", editingLeadId ? "Edit lead" : "Add lead"],
+                    ["bulk", "Bulk upload"],
                   ] as const
-                ).map(([key, label, placeholder]) => (
-                  <label key={key} className="block text-[12px] text-[color:var(--app-muted)]">
-                    {label}
-                    <input
-                      required={key !== "phone"}
-                      value={form[key]}
-                      onChange={(e) => setForm((c) => ({ ...c, [key]: e.target.value }))}
-                      placeholder={placeholder}
-                      className={fieldClass}
-                    />
-                  </label>
-                ))}
-                <label className="block text-[12px] text-[color:var(--app-muted)]">
-                  Sequence
-                  <select
-                    value={form.sequenceId}
-                    onChange={(e) => setForm((c) => ({ ...c, sequenceId: e.target.value }))}
-                    className={fieldClass}
-                  >
-                    {(overview?.sequences || []).map((seq) => (
-                      <option key={seq.id} value={seq.id}>
-                        {seq.name}
-                        {seq.is_default ? " (default)" : ""}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <label className="block text-[12px] text-[color:var(--app-muted)]">
-                    Lead from
-                    <select
-                      value={form.sourceChannel}
-                      onChange={(e) =>
-                        setForm((c) => ({ ...c, sourceChannel: e.target.value, source: e.target.value }))
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => {
+                      if (id === "add" && !editingLeadId) resetLeadForm()
+                      if (id === "list") {
+                        setViewingLead(null)
+                        if (editingLeadId) resetLeadForm()
                       }
-                      className={fieldClass}
-                    >
-                      {LEAD_SOURCES.map((s) => (
-                        <option key={s.value} value={s.value}>
-                          {s.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="block text-[12px] text-[color:var(--app-muted)]">
-                    Who is in charge
-                    <select
-                      value={form.assignedUserId}
-                      onChange={(e) => setForm((c) => ({ ...c, assignedUserId: e.target.value }))}
-                      className={fieldClass}
-                    >
-                      <option value="">Unassigned</option>
-                      {members.map((member) => (
-                        <option key={member.id} value={member.id}>
-                          {member.name || member.email}
-                          {member.role ? ` (${member.role})` : ""}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-                <label className="block text-[12px] text-[color:var(--app-muted)]">
-                  Source detail
-                  <input
-                    value={form.sourceDetail}
-                    onChange={(e) => setForm((c) => ({ ...c, sourceDetail: e.target.value }))}
-                    placeholder="e.g. Referred by Priya / Instagram DM / stall at Expo"
-                    className={fieldClass}
-                  />
-                </label>
-                <label className="block text-[12px] text-[color:var(--app-muted)]">
-                  Notes
-                  <textarea
-                    value={form.notes}
-                    onChange={(e) => setForm((c) => ({ ...c, notes: e.target.value }))}
-                    placeholder="Context for the next follow-up — budget, timing, what they asked…"
-                    rows={4}
-                    className={cn(fieldClass, "min-h-[6.5rem] resize-y")}
-                  />
-                </label>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <label className="block text-[12px] text-[color:var(--app-muted)]">
-                    UTM campaign
-                    <input
-                      value={form.utmCampaign}
-                      onChange={(e) => setForm((c) => ({ ...c, utmCampaign: e.target.value }))}
-                      placeholder="spring_ngo"
-                      className={fieldClass}
-                    />
-                  </label>
-                  <label className="flex items-end gap-2 pb-2 text-[12px] text-[color:var(--app-muted)]">
-                    <input
-                      type="checkbox"
-                      checked={form.optedInWhatsapp}
-                      onChange={(e) => setForm((c) => ({ ...c, optedInWhatsapp: e.target.checked }))}
-                    />
-                    WhatsApp opt-in
-                  </label>
-                </div>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#f04420] text-sm font-medium text-white disabled:opacity-60"
-                >
-                  {saving ? <LoaderCircle className="size-4 animate-spin" /> : <Plus className="size-4" />}
-                  {saving ? "Saving…" : "Save lead"}
-                </button>
-              </form>
-            </CrmPanel>
-            <CrmPanel tint="dark" className="p-4" delay={0.08}>
-              <h2 className="text-base font-semibold">Leads ({leads.length})</h2>
-              <ul className="mt-3 space-y-2">
-                {leads.map((lead) => {
-                  const sourceLabel =
-                    LEAD_SOURCES.find((s) => s.value === (lead.source_channel || lead.source))?.label ||
-                    lead.source_channel ||
-                    lead.source ||
-                    "—"
-                  return (
-                  <li key={lead.id} className="crm-chip-3d rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-soft)] px-3 py-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="text-sm font-semibold">{lead.organisation_name}</p>
-                        <p className="text-[12px] text-[color:var(--app-muted)]">
-                          {lead.contact_name} · {lead.contact_email}
-                        </p>
-                      </div>
-                      <span className="rounded-full bg-[var(--app-chip)] px-2 py-0.5 text-[10px] font-semibold uppercase text-[var(--app-chip-ink)]">
-                        {lead.stage}
-                      </span>
-                    </div>
-                    <div className="mt-2 space-y-0.5 text-[11px] text-[color:var(--app-muted)]">
-                      <p>
-                        From: {sourceLabel}
-                        {lead.source_detail ? ` · ${lead.source_detail}` : ""}
-                      </p>
-                      <p>
-                        In charge:{" "}
-                        {lead.assigned_name || lead.assigned_email || "Unassigned"}
-                      </p>
-                      {lead.notes ? (
-                        <p className="line-clamp-2 text-[var(--app-ink)]/75">Notes: {lead.notes}</p>
-                      ) : null}
-                    </div>
-                    <p className="mt-2 text-[12px] text-[color:var(--app-muted)]">
-                      {lead.next_job
-                        ? `Next: ${lead.next_job.prompt_key} · ${fmtWhen(lead.next_job.scheduled_at)}`
-                        : "No pending follow-up"}
-                    </p>
-                    {lead.next_job ? (
+                      if (id === "bulk") {
+                        setViewingLead(null)
+                        if (editingLeadId) resetLeadForm()
+                      }
+                      setLeadsTab(id)
+                    }}
+                    className={cn(
+                      "h-8 rounded-lg px-3 text-[12px] font-medium",
+                      leadsTab === id
+                        ? "bg-[#f04420] text-white"
+                        : "crm-chip-3d border border-[color:var(--app-border)] bg-[var(--app-soft)]",
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {leadsTab === "list" ? (
+              <CrmPanel tint="dark" className="overflow-hidden p-0">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[color:var(--app-border)] px-4 py-3">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <h2 className="text-base font-semibold">
+                      All leads ({filteredLeads.length}
+                      {leadStreamFilter !== "all" ? ` / ${leads.length}` : ""}
+                      {leadsTotal > leads.length ? ` of ${leadsTotal}` : ""})
+                    </h2>
+                    {leadsTotal > leads.length ? (
                       <button
                         type="button"
-                        disabled={Boolean(sendingId)}
-                        onClick={() => void onApproveSend(lead.id)}
-                        className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#f04420] px-3 text-[12px] font-medium text-white "
+                        disabled={leadsLoadingMore}
+                        onClick={() => void loadAllLeads()}
+                        className="h-7 rounded-lg border border-[color:var(--app-border)] bg-[var(--app-soft)] px-2.5 text-[11px] font-medium disabled:opacity-60"
                       >
-                        <Mail className="size-3.5" /> Approve & send next
+                        {leadsLoadingMore ? "Loading…" : `Show all ${leadsTotal}`}
+                      </button>
+                    ) : leadsLimitMode === "all" && leadsTotal > 200 ? (
+                      <button
+                        type="button"
+                        disabled={loading}
+                        onClick={() => void refresh({ leadsLimit: "200" })}
+                        className="h-7 rounded-lg border border-[color:var(--app-border)] bg-[var(--app-soft)] px-2.5 text-[11px] font-medium disabled:opacity-60"
+                      >
+                        Show latest 200
                       </button>
                     ) : null}
-                  </li>
-                  )
-                })}
-              </ul>
-            </CrmPanel>
-          </div>
+                    <div className="flex flex-wrap items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setLeadStreamFilter("all")}
+                        className={cn(
+                          "h-7 rounded-lg px-2.5 text-[11px] font-medium",
+                          leadStreamFilter === "all"
+                            ? "bg-[#f04420] text-white"
+                            : "border border-[color:var(--app-border)] bg-[var(--app-soft)]",
+                        )}
+                      >
+                        All ({leads.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setLeadStreamFilter("unassigned")}
+                        className={cn(
+                          "h-7 rounded-lg px-2.5 text-[11px] font-medium",
+                          leadStreamFilter === "unassigned"
+                            ? "bg-[#f04420] text-white"
+                            : "border border-[color:var(--app-border)] bg-[var(--app-soft)]",
+                        )}
+                      >
+                        All streams ({leadStreamFilterOptions.unassigned})
+                      </button>
+                      {leadStreamFilterOptions.streams.map((stream) => (
+                        <button
+                          key={stream.id}
+                          type="button"
+                          onClick={() => setLeadStreamFilter(stream.id)}
+                          className={cn(
+                            "h-7 max-w-[11rem] truncate rounded-lg px-2.5 text-[11px] font-medium",
+                            leadStreamFilter === stream.id
+                              ? "bg-[#f04420] text-white"
+                              : "border border-[color:var(--app-border)] bg-[var(--app-soft)]",
+                          )}
+                          title={stream.name}
+                        >
+                          {stream.name} ({stream.count})
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetLeadForm()
+                      setLeadsTab("add")
+                    }}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#f04420] px-3 text-[12px] font-medium text-white"
+                  >
+                    <Plus className="size-3.5" /> Add lead
+                  </button>
+                </div>
+                {leads.length === 0 ? (
+                  <p className="px-4 py-10 text-center text-sm text-[color:var(--app-muted)]">
+                    No leads yet. Use Add lead to capture the first one.
+                  </p>
+                ) : filteredLeads.length === 0 ? (
+                  <p className="px-4 py-10 text-center text-sm text-[color:var(--app-muted)]">
+                    No leads in this stream filter. Try All or another stream.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full text-left text-[12px]">
+                      <thead className="border-b border-[color:var(--app-border)] bg-[var(--app-soft)] text-[10px] uppercase tracking-[0.12em] text-[color:var(--app-muted)]">
+                        <tr>
+                          <th className="px-3 py-2.5 font-semibold">Organisation</th>
+                          <th className="px-3 py-2.5 font-semibold">Contact</th>
+                          <th className="px-3 py-2.5 font-semibold">Stream</th>
+                          <th className="px-3 py-2.5 font-semibold">Source</th>
+                          <th className="px-3 py-2.5 font-semibold">Owner</th>
+                          <th className="px-3 py-2.5 font-semibold">Stage</th>
+                          <th className="px-3 py-2.5 font-semibold">Next</th>
+                          <th className="px-3 py-2.5 font-semibold">Created</th>
+                          <th className="px-3 py-2.5 font-semibold">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredLeads.map((lead) => {
+                          const sourceLabel =
+                            LEAD_SOURCES.find((s) => s.value === (lead.source_channel || lead.source))?.label ||
+                            lead.source_channel ||
+                            lead.source ||
+                            "—"
+                          const busy = leadActionBusy === lead.id
+                          return (
+                            <tr
+                              key={lead.id}
+                              className="border-b border-[color:var(--app-border)]/70 align-top hover:bg-[var(--app-hover)]"
+                            >
+                              <td className="px-3 py-3">
+                                <p className="font-semibold text-[var(--app-ink)]">{lead.organisation_name}</p>
+                                {lead.notes ? (
+                                  <p className="mt-0.5 line-clamp-1 text-[11px] text-[color:var(--app-muted)]">
+                                    {lead.notes}
+                                  </p>
+                                ) : null}
+                              </td>
+                              <td className="px-3 py-3">
+                                <p>{lead.contact_name || "—"}</p>
+                                <p className="text-[11px] text-[color:var(--app-muted)]">{lead.contact_email}</p>
+                                {lead.contact_phone ? (
+                                  <p className="text-[11px] text-[color:var(--app-muted)]">{lead.contact_phone}</p>
+                                ) : null}
+                              </td>
+                              <td className="px-3 py-3">{lead.stream_name || "All streams"}</td>
+                              <td className="px-3 py-3">
+                                <p>{sourceLabel}</p>
+                                {lead.source_detail ? (
+                                  <p className="text-[11px] text-[color:var(--app-muted)]">{lead.source_detail}</p>
+                                ) : null}
+                              </td>
+                              <td className="px-3 py-3">
+                                {lead.assigned_name || lead.assigned_email || "Unassigned"}
+                              </td>
+                              <td className="px-3 py-3">
+                                <span className="rounded-full bg-[var(--app-chip)] px-2 py-0.5 text-[10px] font-semibold uppercase text-[var(--app-chip-ink)]">
+                                  {lead.stage}
+                                </span>
+                              </td>
+                              <td className="px-3 py-3 text-[11px] text-[color:var(--app-muted)]">
+                                {lead.next_job
+                                  ? `${lead.next_job.prompt_key} · ${fmtWhen(lead.next_job.scheduled_at)}`
+                                  : "—"}
+                              </td>
+                              <td className="px-3 py-3 text-[11px] text-[color:var(--app-muted)]">
+                                {lead.created_at ? fmtWhen(lead.created_at) : "—"}
+                              </td>
+                              <td className="px-3 py-3">
+                                <div className="flex flex-wrap gap-1">
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    title="View"
+                                    onClick={() => void onViewLead(lead)}
+                                    className="inline-flex h-7 items-center gap-1 rounded-lg border border-[color:var(--app-border)] px-2 text-[11px]"
+                                  >
+                                    <Eye className="size-3" /> View
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    title="Edit"
+                                    onClick={() => startEditLead(lead)}
+                                    className="inline-flex h-7 items-center gap-1 rounded-lg border border-[color:var(--app-border)] px-2 text-[11px]"
+                                  >
+                                    <Pencil className="size-3" /> Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={busy || (leadPlanBusy && leadPlanLead?.id === lead.id)}
+                                    title="Ask agent for flow, timings, and content"
+                                    onClick={() => void onAskLeadAgent(lead)}
+                                    className="inline-flex h-7 items-center gap-1 rounded-lg border border-[color:var(--app-border)] bg-[var(--app-soft)] px-2 text-[11px]"
+                                  >
+                                    {leadPlanBusy && leadPlanLead?.id === lead.id ? (
+                                      <LoaderCircle className="size-3 animate-spin" />
+                                    ) : (
+                                      <Sparkles className="size-3 text-[#f04420]" />
+                                    )}
+                                    Ask agent
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    title="Delete"
+                                    onClick={() => void onDeleteLead(lead)}
+                                    className="inline-flex h-7 items-center gap-1 rounded-lg border border-[color:var(--app-border)] px-2 text-[11px] text-[#c0392b]"
+                                  >
+                                    <Trash2 className="size-3" /> Delete
+                                  </button>
+                                  {lead.next_job ? (
+                                    <button
+                                      type="button"
+                                      disabled={Boolean(sendingId)}
+                                      onClick={() => void onApproveSend(lead.id)}
+                                      className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#f04420] px-2 text-[11px] font-medium text-white"
+                                    >
+                                      <Mail className="size-3" /> Send
+                                    </button>
+                                  ) : null}
+                                </div>
+                              </td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </CrmPanel>
+            ) : null}
+
+            {leadsTab === "bulk" ? (
+              <CrmPanel tint="dark" className="space-y-4 p-4">
+                <div>
+                  <h2 className="text-base font-semibold">Bulk upload</h2>
+                  <p className="mt-1 text-sm text-[color:var(--app-muted)]">
+                    Download the template, fill rows, then choose the file to preview. Nothing is saved
+                    until you confirm. Empty Stream uses Lead Service + Also Pitch (split on / , | &amp;).
+                    Exact lookup first, then fuzzy match.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={onDownloadLeadTemplate}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[color:var(--app-border)] bg-[var(--app-soft)] px-3 text-[12px] font-medium"
+                  >
+                    Download template
+                  </button>
+                  <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-[#f04420] px-3 text-[12px] font-medium text-white">
+                    <Upload className="size-3.5" />
+                    {bulkPreview.length ? "Choose another file" : "Choose file"}
+                    <input
+                      type="file"
+                      accept=".xlsx,.xls,.csv"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] || null
+                        e.target.value = ""
+                        void onBulkFileSelected(file)
+                      }}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    disabled={bulkBusy || !bulkPreview.length}
+                    onClick={onRequestBulkConfirm}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[color:var(--app-border)] px-3 text-[12px] font-medium disabled:opacity-50"
+                  >
+                    Review &amp; import {bulkPreview.length ? `(${bulkPreview.length})` : ""}
+                  </button>
+                  {bulkPreview.length ? (
+                    <button
+                      type="button"
+                      disabled={bulkBusy}
+                      onClick={onClearBulkPreview}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[color:var(--app-border)] px-3 text-[12px] font-medium text-[color:var(--app-muted)] disabled:opacity-50"
+                    >
+                      Cancel preview
+                    </button>
+                  ) : null}
+                </div>
+                <p className="text-[11px] text-[color:var(--app-muted)]">
+                  Only Company is required. Multiple streams are kept on the lead; primary stream is the
+                  first match (or All).
+                </p>
+                {bulkPreview.length ? (
+                  <div className="overflow-x-auto rounded-xl border border-[color:var(--app-border)]">
+                    <table className="min-w-full text-left text-[11px]">
+                      <thead className="bg-[var(--app-soft)] text-[10px] uppercase tracking-[0.1em] text-[color:var(--app-muted)]">
+                        <tr>
+                          <th className="px-2 py-2">Row</th>
+                          <th className="px-2 py-2">Company</th>
+                          <th className="px-2 py-2">Phone</th>
+                          <th className="px-2 py-2">Email</th>
+                          <th className="px-2 py-2">Lead service</th>
+                          <th className="px-2 py-2">Also pitch</th>
+                          <th className="px-2 py-2">Stream col</th>
+                          <th className="px-2 py-2">Resolved streams</th>
+                          <th className="px-2 py-2">Match</th>
+                          <th className="px-2 py-2">Incharge</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {bulkPreview.slice(0, 80).map((row) => {
+                          const kinds = [...new Set(row.streamMatches.map((m) => m.kind))]
+                          return (
+                            <tr key={row.row} className="border-t border-[color:var(--app-border)]/70 align-top">
+                              <td className="px-2 py-1.5 text-[color:var(--app-muted)]">{row.row}</td>
+                              <td className="px-2 py-1.5 font-medium">{row.company || "—"}</td>
+                              <td className="px-2 py-1.5 whitespace-nowrap">{row.phone || "—"}</td>
+                              <td className="px-2 py-1.5 break-all">{row.email || "—"}</td>
+                              <td className="px-2 py-1.5">{row.leadService || "—"}</td>
+                              <td className="px-2 py-1.5">{row.alsoPitch || "—"}</td>
+                              <td className="px-2 py-1.5">{row.stream || "—"}</td>
+                              <td className="px-2 py-1.5">
+                                <p>{row.primaryStreamName || "All"}</p>
+                                {row.streamSource === "lead_service_also_pitch" ? (
+                                  <p className="text-[10px] text-[color:var(--app-muted)]">from service/pitch</p>
+                                ) : null}
+                                {row.unmatchedHints.length ? (
+                                  <p className="text-[10px] text-[#c0392b]">
+                                    unmatched: {row.unmatchedHints.join(", ")}
+                                  </p>
+                                ) : null}
+                              </td>
+                              <td className="px-2 py-1.5">
+                                {kinds.map((k) => (
+                                  <span
+                                    key={k}
+                                    className={cn(
+                                      "mr-1 inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase",
+                                      k === "exact"
+                                        ? "bg-[#d8f0e4] text-[#1c5c40]"
+                                        : k === "fuzzy"
+                                          ? "bg-[#f5e6c8] text-[#6b4f12]"
+                                          : k === "all"
+                                            ? "bg-[var(--app-chip)] text-[var(--app-chip-ink)]"
+                                            : "bg-[#f5d4d0] text-[#8a2f24]",
+                                    )}
+                                  >
+                                    {k}
+                                  </span>
+                                ))}
+                              </td>
+                              <td className="px-2 py-1.5">{row.incharge || "—"}</td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                    {bulkPreview.length > 80 ? (
+                      <p className="border-t border-[color:var(--app-border)] px-3 py-2 text-[11px] text-[color:var(--app-muted)]">
+                        Showing first 80 of {bulkPreview.length} rows
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+                {bulkResult ? (
+                  <div className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-soft)] px-3 py-2 text-[12px]">
+                    <p>
+                      Created {bulkResult.created}
+                      {bulkResult.failed ? <> · Failed {bulkResult.failed}</> : null}
+                    </p>
+                    {bulkResult.errors.length ? (
+                      <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto text-[11px] text-[#c0392b]">
+                        {bulkResult.errors.map((err) => (
+                          <li key={`${err.row}-${err.error}`}>
+                            Row {err.row}
+                            {err.company ? ` (${err.company})` : ""}: {err.error}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {bulkConfirmOpen ? (
+                  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm">
+                    <div className="w-full max-w-lg rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-panel)] p-5 shadow-xl">
+                      <h3 className="text-lg font-semibold">Confirm bulk import</h3>
+                      <p className="mt-2 text-sm text-[color:var(--app-muted)]">
+                        You are about to insert {bulkPreview.length} lead(s) into this workspace. Review the
+                        preview table first — this cannot be undone in bulk.
+                      </p>
+                      <ul className="mt-3 space-y-1 text-[12px] text-[color:var(--app-muted)]">
+                        <li>
+                          Stream from Lead Service/Also Pitch:{" "}
+                          {bulkPreview.filter((r) => r.streamSource === "lead_service_also_pitch").length}
+                        </li>
+                        <li>
+                          Fuzzy stream matches:{" "}
+                          {bulkPreview.filter((r) => r.streamMatches.some((m) => m.kind === "fuzzy")).length}
+                        </li>
+                        <li>
+                          Rows with unmatched stream hints:{" "}
+                          {bulkPreview.filter((r) => r.unmatchedHints.length).length}
+                        </li>
+                      </ul>
+                      {bulkBusy && bulkProgress ? (
+                        <div className="mt-4 space-y-2">
+                          <p className="text-sm font-medium">
+                            Importing {bulkProgress.done} / {bulkProgress.total}…
+                          </p>
+                          <div className="h-2 overflow-hidden rounded-full bg-[var(--app-soft)]">
+                            <div
+                              className="h-full rounded-full bg-[#f04420] transition-all"
+                              style={{
+                                width: `${Math.max(4, Math.round((bulkProgress.done / Math.max(bulkProgress.total, 1)) * 100))}%`,
+                              }}
+                            />
+                          </div>
+                          <p className="text-[11px] text-[color:var(--app-muted)]">
+                            Keep this tab open until it finishes.
+                          </p>
+                        </div>
+                      ) : null}
+                      <div className="mt-5 flex flex-wrap justify-end gap-2">
+                        <button
+                          type="button"
+                          disabled={bulkBusy}
+                          onClick={() => setBulkConfirmOpen(false)}
+                          className="h-10 rounded-xl border border-[color:var(--app-border)] px-4 text-sm disabled:opacity-50"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          disabled={bulkBusy}
+                          onClick={() => void onConfirmBulkUpload()}
+                          className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#f04420] px-4 text-sm font-medium text-white disabled:opacity-60"
+                        >
+                          {bulkBusy ? <LoaderCircle className="size-4 animate-spin" /> : null}
+                          {bulkBusy ? "Importing…" : "Confirm & insert"}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+              </CrmPanel>
+            ) : null}
+
+            {leadsTab === "add" ? (
+              <CrmPanel tint="dark" className="mx-auto max-w-2xl p-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-semibold">
+                      {editingLeadId ? "Edit lead" : "Add lead"}
+                    </h2>
+                    <p className="mt-1 text-sm text-[color:var(--app-muted)]">
+                      Organisation name is required; contact, email, and phone are optional.
+                    </p>
+                  </div>
+                  {editingLeadId ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        resetLeadForm()
+                        setLeadsTab("list")
+                      }}
+                      className="h-8 rounded-lg border border-[color:var(--app-border)] px-3 text-[12px]"
+                    >
+                      Cancel edit
+                    </button>
+                  ) : null}
+                </div>
+                <form onSubmit={onCreateLead} className="mt-4 space-y-3">
+                  {(
+                    [
+                      ["organisationName", "Organisation", "e.g. Resolve"],
+                      ["contactName", "Contact name", "Optional"],
+                      ["email", "Email", "Optional"],
+                      ["phone", "Phone", "Optional"],
+                    ] as const
+                  ).map(([key, label, placeholder]) => (
+                    <label key={key} className="block text-[12px] text-[color:var(--app-muted)]">
+                      {label}
+                      <input
+                        required={key === "organisationName"}
+                        value={form[key]}
+                        onChange={(e) => setForm((c) => ({ ...c, [key]: e.target.value }))}
+                        placeholder={placeholder}
+                        className={fieldClass}
+                      />
+                    </label>
+                  ))}
+                  {!editingLeadId ? (
+                    <label className="block text-[12px] text-[color:var(--app-muted)]">
+                      Sequence
+                      <select
+                        value={form.sequenceId}
+                        onChange={(e) => setForm((c) => ({ ...c, sequenceId: e.target.value }))}
+                        className={fieldClass}
+                      >
+                        {(overview?.sequences || []).map((seq) => (
+                          <option key={seq.id} value={seq.id}>
+                            {seq.name}
+                            {seq.is_default ? " (default)" : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : null}
+                  <label className="block text-[12px] text-[color:var(--app-muted)]">
+                    Stream (service / feature)
+                    <select
+                      value={form.streamId}
+                      onChange={(e) => setForm((c) => ({ ...c, streamId: e.target.value }))}
+                      className={fieldClass}
+                    >
+                      <option value="all">All streams</option>
+                      {streams
+                        .filter((s) => s.is_active)
+                        .map((stream) => (
+                          <option key={stream.id} value={stream.id}>
+                            {stream.name}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <label className="block text-[12px] text-[color:var(--app-muted)]">
+                      Lead from
+                      <select
+                        value={form.sourceChannel}
+                        onChange={(e) =>
+                          setForm((c) => ({ ...c, sourceChannel: e.target.value, source: e.target.value }))
+                        }
+                        className={fieldClass}
+                      >
+                        {LEAD_SOURCES.map((s) => (
+                          <option key={s.value} value={s.value}>
+                            {s.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="block text-[12px] text-[color:var(--app-muted)]">
+                      Who is in charge
+                      <select
+                        value={form.assignedUserId}
+                        onChange={(e) => setForm((c) => ({ ...c, assignedUserId: e.target.value }))}
+                        className={fieldClass}
+                      >
+                        <option value="">Unassigned</option>
+                        {members.map((member) => (
+                          <option key={member.id} value={member.id}>
+                            {member.name || member.email}
+                            {member.role ? ` (${member.role})` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                  <label className="block text-[12px] text-[color:var(--app-muted)]">
+                    Source detail
+                    <input
+                      value={form.sourceDetail}
+                      onChange={(e) => setForm((c) => ({ ...c, sourceDetail: e.target.value }))}
+                      placeholder="e.g. Referred by Priya / Instagram DM / stall at Expo"
+                      className={fieldClass}
+                    />
+                  </label>
+                  <label className="block text-[12px] text-[color:var(--app-muted)]">
+                    Notes
+                    <textarea
+                      value={form.notes}
+                      onChange={(e) => setForm((c) => ({ ...c, notes: e.target.value }))}
+                      placeholder="Context for the next follow-up — budget, timing, what they asked…"
+                      rows={4}
+                      className={cn(fieldClass, "min-h-[6.5rem] resize-y")}
+                    />
+                  </label>
+                  {!editingLeadId ? (
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <label className="block text-[12px] text-[color:var(--app-muted)]">
+                        UTM campaign
+                        <input
+                          value={form.utmCampaign}
+                          onChange={(e) => setForm((c) => ({ ...c, utmCampaign: e.target.value }))}
+                          placeholder="spring_ngo"
+                          className={fieldClass}
+                        />
+                      </label>
+                      <label className="flex items-end gap-2 pb-2 text-[12px] text-[color:var(--app-muted)]">
+                        <input
+                          type="checkbox"
+                          checked={form.optedInWhatsapp}
+                          onChange={(e) => setForm((c) => ({ ...c, optedInWhatsapp: e.target.checked }))}
+                        />
+                        WhatsApp opt-in
+                      </label>
+                    </div>
+                  ) : null}
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#f04420] text-sm font-medium text-white disabled:opacity-60"
+                  >
+                    {saving ? <LoaderCircle className="size-4 animate-spin" /> : editingLeadId ? <Pencil className="size-4" /> : <Plus className="size-4" />}
+                    {saving ? "Saving…" : editingLeadId ? "Update lead" : "Save lead"}
+                  </button>
+                </form>
+              </CrmPanel>
+            ) : null}
+
+            {viewingLead ? (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm">
+                <div className="w-full max-w-lg rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-panel)] p-5 shadow-xl">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[color:var(--app-muted)]">
+                        Lead details
+                      </p>
+                      <h3 className="mt-1 text-lg font-semibold">{viewingLead.organisation_name}</h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setViewingLead(null)}
+                      className="h-8 rounded-lg border border-[color:var(--app-border)] px-3 text-[12px]"
+                    >
+                      Close
+                    </button>
+                  </div>
+                  <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+                    <div>
+                      <dt className="text-[11px] text-[color:var(--app-muted)]">Contact</dt>
+                      <dd>{viewingLead.contact_name || "—"}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-[color:var(--app-muted)]">Email</dt>
+                      <dd className="break-all">{viewingLead.contact_email || "—"}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-[color:var(--app-muted)]">Phone</dt>
+                      <dd>{viewingLead.contact_phone || "—"}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-[color:var(--app-muted)]">Stream</dt>
+                      <dd>{viewingLead.stream_name || "All streams"}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-[color:var(--app-muted)]">Source</dt>
+                      <dd>
+                        {LEAD_SOURCES.find((s) => s.value === (viewingLead.source_channel || viewingLead.source))
+                          ?.label ||
+                          viewingLead.source_channel ||
+                          viewingLead.source ||
+                          "—"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-[color:var(--app-muted)]">Owner</dt>
+                      <dd>{viewingLead.assigned_name || viewingLead.assigned_email || "Unassigned"}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-[color:var(--app-muted)]">Stage</dt>
+                      <dd>{viewingLead.stage}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-[color:var(--app-muted)]">Status</dt>
+                      <dd>{viewingLead.status || "active"}</dd>
+                    </div>
+                  </dl>
+                  {viewingLead.source_detail ? (
+                    <p className="mt-3 text-sm text-[color:var(--app-muted)]">
+                      Detail: {viewingLead.source_detail}
+                    </p>
+                  ) : null}
+                  {viewingLead.notes ? (
+                    <p className="mt-2 rounded-xl bg-[var(--app-soft)] p-3 text-sm">{viewingLead.notes}</p>
+                  ) : null}
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => startEditLead(viewingLead)}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#f04420] px-3 text-[12px] font-medium text-white"
+                    >
+                      <Pencil className="size-3.5" /> Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void onDeleteLead(viewingLead)}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[color:var(--app-border)] px-3 text-[12px] text-[#c0392b]"
+                    >
+                      <Trash2 className="size-3.5" /> Delete
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : null}
           </div>
         ) : null}
 
@@ -1607,7 +3510,8 @@ export function CrmPage() {
                 <div>
                   <h1 className="text-xl font-semibold tracking-tight">Sequences</h1>
                   <p className="mb-3 text-[12px] text-[color:var(--app-muted)]">
-                    What the agent does — the workflow that runs on each lead.
+                    What the agent does — same cadence for every lead; open an email step and set stream-specific
+                    subject/body when the pitch should change (Website vs Marketing, etc.).
                   </p>
                 </div>
                 <div className="min-w-0 space-y-3">
@@ -1617,22 +3521,27 @@ export function CrmPage() {
                     </CrmPanel>
                   ) : (
                     <SequenceBuilder
-                      key={selectedSequenceId}
+                      key={`${selectedSequenceId}-${sequenceGraphKey}`}
                       graph={sequenceGraph}
                       onChange={setSequenceGraph}
                       onSave={() => void onSaveSequenceGraph()}
                       onTestRun={() => void onTestSequenceRun()}
                       saving={sequenceSaving}
                       testing={sequenceTesting}
-                      playbooks={overview?.sequences || []}
+                      playbooks={
+                        sequencePlaybooks.length
+                          ? sequencePlaybooks
+                          : overview?.sequences || []
+                      }
                       selectedPlaybookId={selectedSequenceId}
-                      onSelectPlaybook={setSelectedSequenceId}
+                      onSelectPlaybook={onSelectSequencePlaybook}
                       onNewPlaybook={() => setNewSequenceOpen(true)}
                       draftName={draftName}
                       onDraftNameChange={setDraftName}
                       onDuplicatePlaybook={() => void onDuplicateSequence()}
                       onDeletePlaybook={() => void onDeleteSequence()}
                       onSetDefaultPlaybook={() => void onSetDefault(selectedSequenceId)}
+                      streams={streams.filter((s) => s.is_active).map((s) => ({ id: s.id, name: s.name, is_active: s.is_active }))}
                     />
                   )}
 
@@ -1960,6 +3869,343 @@ export function CrmPage() {
           </CrmPanel>
         ) : null}
 
+        {nav === "streams" ? (
+          <div className="space-y-3">
+            <div>
+              <h1 className="text-xl font-semibold tracking-tight">Streams</h1>
+              <p className="text-[12px] text-[color:var(--app-muted)]">
+                Features, services, or product lines for this workspace — pick one (or all) when you add a lead.
+              </p>
+            </div>
+            <div className="grid gap-4 xl:grid-cols-[0.9fr_1.1fr]">
+              <CrmPanel tint="dark" className="p-4">
+                <h2 className="text-base font-semibold">
+                  {editingStreamId ? "Edit stream" : "Add stream"}
+                </h2>
+                <form onSubmit={onSaveStream} className="mt-4 space-y-3">
+                  <label className="block text-[12px] text-[color:var(--app-muted)]">
+                    Name
+                    <input
+                      required
+                      value={streamName}
+                      onChange={(e) => setStreamName(e.target.value)}
+                      placeholder="e.g. Website, Digital Marketing, AI Sales Agent"
+                      className={fieldClass}
+                    />
+                  </label>
+                  <label className="block text-[12px] text-[color:var(--app-muted)]">
+                    Description
+                    <textarea
+                      value={streamDescription}
+                      onChange={(e) => setStreamDescription(e.target.value)}
+                      placeholder="Optional — what this stream covers"
+                      rows={3}
+                      className={cn(fieldClass, "min-h-[5rem] resize-y")}
+                    />
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="submit"
+                      disabled={streamBusy || !streamName.trim()}
+                      className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#f04420] px-4 text-sm font-medium text-white disabled:opacity-60"
+                    >
+                      {streamBusy ? <LoaderCircle className="size-4 animate-spin" /> : <Plus className="size-4" />}
+                      {editingStreamId ? "Save changes" : "Add stream"}
+                    </button>
+                    {editingStreamId ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingStreamId(null)
+                          setStreamName("")
+                          setStreamDescription("")
+                        }}
+                        className="h-10 rounded-xl border border-[color:var(--app-border)] px-4 text-sm text-[color:var(--app-muted)]"
+                      >
+                        Cancel
+                      </button>
+                    ) : null}
+                  </div>
+                </form>
+              </CrmPanel>
+              <CrmPanel tint="dark" className="p-4" delay={0.08}>
+                <h2 className="text-base font-semibold">
+                  Workspace streams ({streams.length})
+                </h2>
+                {streamsLoading ? (
+                  <p className="mt-3 text-sm text-[color:var(--app-muted)]">Loading…</p>
+                ) : streams.length === 0 ? (
+                  <p className="mt-3 text-sm text-[color:var(--app-muted)]">
+                    No streams yet. Add Website, Marketing, Software — whatever this company sells.
+                  </p>
+                ) : (
+                  <ul className="mt-3 space-y-2">
+                    {streams.map((stream) => (
+                      <li
+                        key={stream.id}
+                        className="crm-chip-3d rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-soft)] px-3 py-3"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <p className="text-sm font-semibold">{stream.name}</p>
+                            {stream.description ? (
+                              <p className="mt-0.5 text-[12px] text-[color:var(--app-muted)]">{stream.description}</p>
+                            ) : null}
+                          </div>
+                          <span
+                            className={cn(
+                              "rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase",
+                              stream.is_active
+                                ? "bg-[#d8f0e4] text-[#1c5c40]"
+                                : "bg-[var(--app-chip)] text-[var(--app-chip-ink)]",
+                            )}
+                          >
+                            {stream.is_active ? "Active" : "Off"}
+                          </span>
+                        </div>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            disabled={streamBusy}
+                            onClick={() => startEditStream(stream)}
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[color:var(--app-border)] px-2.5 text-[12px]"
+                          >
+                            <Pencil className="size-3.5" /> Edit
+                          </button>
+                          <button
+                            type="button"
+                            disabled={streamBusy}
+                            onClick={() => void onToggleStream(stream)}
+                            className="h-8 rounded-lg border border-[color:var(--app-border)] px-2.5 text-[12px]"
+                          >
+                            {stream.is_active ? "Turn off" : "Turn on"}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={streamBusy}
+                            onClick={() => void onDeleteStream(stream)}
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[color:var(--app-border)] px-2.5 text-[12px] text-[#c0392b]"
+                          >
+                            <Trash2 className="size-3.5" /> Remove
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </CrmPanel>
+            </div>
+          </div>
+        ) : null}
+
+        {nav === "notepad" ? (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h1 className="text-xl font-semibold tracking-tight">Notepad</h1>
+                <p className="text-[12px] text-[color:var(--app-muted)]">
+                  Workspace scratch book — dump thoughts, then pin sticky notes when you want them on the board.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={notepadBusy}
+                  onClick={() => void onToggleStickyMode()}
+                  className={cn(
+                    "inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[12px] font-medium",
+                    stickyEnabled
+                      ? "bg-[#f04420] text-white"
+                      : "border border-[color:var(--app-border)] bg-[var(--app-soft)]",
+                  )}
+                >
+                  <StickyNote className="size-3.5" />
+                  Sticky notes {stickyEnabled ? "on" : "off"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void refreshNotepad()}
+                  className="h-8 rounded-lg border border-[color:var(--app-border)] bg-[var(--app-soft)] px-3 text-[12px] font-medium"
+                >
+                  Refresh
+                </button>
+              </div>
+            </div>
+
+            <div className="grid gap-4 xl:grid-cols-[1.1fr_0.9fr]">
+              <CrmPanel tint="dark" className="p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-base font-semibold">Scratch pad</h2>
+                  <span className="text-[11px] text-[color:var(--app-muted)]">
+                    {scratchSaving ? "Saving…" : "Autosaves"}
+                  </span>
+                </div>
+                <p className="mt-1 text-[12px] text-[color:var(--app-muted)]">
+                  Freeform notes for this workspace — call logs, ideas, reminders.
+                </p>
+                {notepadLoading ? (
+                  <p className="mt-4 text-sm text-[color:var(--app-muted)]">Loading…</p>
+                ) : (
+                  <textarea
+                    value={scratchBody}
+                    onChange={(e) => queueScratchSave(e.target.value)}
+                    placeholder="Write anything…"
+                    rows={16}
+                    className={cn(fieldClass, "mt-3 min-h-[18rem] resize-y font-[inherit] leading-relaxed")}
+                  />
+                )}
+              </CrmPanel>
+
+              <div className="space-y-3">
+                <CrmPanel tint="dark" className="p-4">
+                  <h2 className="text-base font-semibold">
+                    {editingNoteId ? "Edit sticky" : "New sticky"}
+                  </h2>
+                  {!stickyEnabled ? (
+                    <p className="mt-2 text-[12px] text-[color:var(--app-muted)]">
+                      Sticky notes are off. Turn them on above to add cards to the board.
+                    </p>
+                  ) : (
+                    <form onSubmit={onSaveStickyNote} className="mt-3 space-y-3">
+                      <label className="block text-[12px] text-[color:var(--app-muted)]">
+                        Title
+                        <input
+                          value={noteDraft.title}
+                          onChange={(e) => setNoteDraft((c) => ({ ...c, title: e.target.value }))}
+                          placeholder="e.g. Call back Ankit"
+                          className={fieldClass}
+                        />
+                      </label>
+                      <label className="block text-[12px] text-[color:var(--app-muted)]">
+                        Note
+                        <textarea
+                          value={noteDraft.body}
+                          onChange={(e) => setNoteDraft((c) => ({ ...c, body: e.target.value }))}
+                          placeholder="Details…"
+                          rows={4}
+                          className={cn(fieldClass, "min-h-[5.5rem] resize-y")}
+                        />
+                      </label>
+                      <div className="flex flex-wrap gap-1.5">
+                        {STICKY_COLORS.map((c) => (
+                          <button
+                            key={c.value}
+                            type="button"
+                            title={c.value}
+                            onClick={() => setNoteDraft((d) => ({ ...d, color: c.value }))}
+                            className={cn(
+                              "size-7 rounded-full border-2",
+                              noteDraft.color === c.value
+                                ? "border-[var(--app-ink)]"
+                                : "border-transparent",
+                            )}
+                            style={{ background: c.bg }}
+                          />
+                        ))}
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="submit"
+                          disabled={notepadBusy}
+                          className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#f04420] px-4 text-sm font-medium text-white disabled:opacity-60"
+                        >
+                          {notepadBusy ? (
+                            <LoaderCircle className="size-4 animate-spin" />
+                          ) : (
+                            <Plus className="size-4" />
+                          )}
+                          {editingNoteId ? "Save sticky" : "Add sticky"}
+                        </button>
+                        {editingNoteId ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingNoteId(null)
+                              setNoteDraft({ title: "", body: "", color: "yellow" })
+                            }}
+                            className="h-10 rounded-xl border border-[color:var(--app-border)] px-4 text-sm"
+                          >
+                            Cancel
+                          </button>
+                        ) : null}
+                      </div>
+                    </form>
+                  )}
+                </CrmPanel>
+
+                {stickyEnabled ? (
+                  <CrmPanel tint="dark" className="p-4">
+                    <h2 className="text-base font-semibold">
+                      Stickies ({stickyNotes.filter((n) => n.is_active).length})
+                    </h2>
+                    {stickyNotes.length === 0 ? (
+                      <p className="mt-3 text-sm text-[color:var(--app-muted)]">
+                        No sticky notes yet. Add one to pin it on the board.
+                      </p>
+                    ) : (
+                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                        {stickyNotes.map((note, index) => {
+                          const tone =
+                            STICKY_COLORS.find((c) => c.value === note.color) || STICKY_COLORS[0]
+                          return (
+                            <article
+                              key={note.id}
+                              className={cn(
+                                "rounded-md p-3 shadow-sm",
+                                !note.is_active && "opacity-45",
+                              )}
+                              style={{
+                                background: tone.bg,
+                                color: tone.ink,
+                                transform: `rotate(${index % 2 === 0 ? -1.2 : 1.1}deg)`,
+                              }}
+                            >
+                              <p className="text-sm font-semibold leading-snug">
+                                {note.title || "Untitled"}
+                              </p>
+                              {note.body ? (
+                                <p className="mt-1 whitespace-pre-wrap text-[12px] leading-relaxed opacity-90">
+                                  {note.body}
+                                </p>
+                              ) : null}
+                              <div className="mt-3 flex flex-wrap gap-1">
+                                <button
+                                  type="button"
+                                  disabled={notepadBusy}
+                                  onClick={() => startEditSticky(note)}
+                                  className="h-7 rounded-md bg-black/10 px-2 text-[11px] font-medium"
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={notepadBusy}
+                                  onClick={() => void onToggleNoteActive(note)}
+                                  className="h-7 rounded-md bg-black/10 px-2 text-[11px] font-medium"
+                                >
+                                  {note.is_active ? "Disable" : "Enable"}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={notepadBusy}
+                                  onClick={() => void onDeleteSticky(note)}
+                                  className="h-7 rounded-md bg-black/10 px-2 text-[11px] font-medium"
+                                >
+                                  Delete
+                                </button>
+                              </div>
+                            </article>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </CrmPanel>
+                ) : null}
+              </div>
+            </div>
+          </div>
+        ) : null}
+
         {nav === "users" ? (
           <div className="space-y-3">
             <div className="flex flex-wrap items-end justify-between gap-2">
@@ -2160,34 +4406,50 @@ export function CrmPage() {
           </div>
         ) : null}
 
+        {nav === "plugins" ? (
+          <PluginsMarketplace
+            key={pluginsSearch || "plugins"}
+            integrations={integrations}
+            loading={integrationsLoading}
+            busyProvider={integrationBusy}
+            initialQuery={pluginsSearch}
+            onConnect={(provider) => void openConnectModal(provider)}
+            onDisconnect={(provider, name) => void onDisconnectIntegration(provider, name)}
+          />
+        ) : null}
+
         {nav === "settings" ? (
           <div className="space-y-3">
-            <div className="flex flex-wrap items-end justify-between gap-2">
+            <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
                 <h1 className="text-xl font-semibold tracking-tight">Settings</h1>
                 <p className="text-[12px] text-[color:var(--app-muted)]">
-                  Shared integrations foundation — connect once, used by WhatsApp, Meta, Google and capture.
+                  App preferences for this workspace. Connectors live under Plugins.
                 </p>
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {(
                   [
+                    ["app", "App settings"],
                     ["integrations", "Integrations"],
-                    ["whatsapp", "WhatsApp"],
-                    ["forms", "Forms"],
-                    ["social", "Social"],
-                    ["google", "Google"],
-                    ["audit", "Audit log"],
                   ] as const
                 ).map(([id, label]) => (
                   <button
                     key={id}
                     type="button"
-                    onClick={() => setSettingsTab(id)}
+                    onClick={() => {
+                      if (id === "integrations") {
+                        setPluginsSearch("")
+                        setNav("plugins")
+                        return
+                      }
+                      setSettingsSection(id)
+                      setSettingsTab("general")
+                    }}
                     className={cn(
                       "h-8 rounded-lg px-3 text-[12px] font-medium",
-                      settingsTab === id
-                        ? "bg-[#f04420] text-white "
+                      settingsSection === id
+                        ? "bg-[#f04420] text-white"
                         : "crm-chip-3d border border-[color:var(--app-border)] bg-[var(--app-soft)]",
                     )}
                   >
@@ -2197,193 +4459,299 @@ export function CrmPage() {
               </div>
             </div>
 
-            {settingsTab === "integrations" ? (
-              <div className="space-y-3">
-                <CrmPanel tint="dark" className="px-3.5 py-2.5">
-                  <p className="text-[12px] text-[var(--app-ink)]/75">
-                    Connect asks for the same credentials developers use (App ID/secret, tokens, account IDs),
-                    then verifies against Meta/Google APIs before saving. Secrets encrypt at rest (AES-GCM;
-                    Azure Key Vault when configured). Webhooks:{" "}
-                    <code className="text-[var(--app-ink)]/90">POST /api/crm/webhooks/&#123;platform&#125;</code>
-                  </p>
-                </CrmPanel>
-                {integrationsLoading ? (
-                  <CrmPanel tint="glass" className="min-h-[12rem]">
-                    <AppLoader label="Loading integrations…" />
-                  </CrmPanel>
-                ) : (
-                  <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">
-                    {integrations.map((item, index) => {
-                      const statusLabel =
-                        item.connected && item.isStub
-                          ? "Demo connected"
-                          : item.status === "connected"
-                            ? "Connected"
-                            : item.status === "reconnect_required"
-                              ? "Reconnect required"
-                              : "Not connected"
-                      return (
-                        <CrmPanel key={item.provider} tint="dark" className="p-3" delay={0.03 * index}>
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <p className="text-[13px] font-semibold">{item.name}</p>
-                              <p className="mt-0.5 text-[11px] capitalize text-[color:var(--app-faint)]">
-                                {item.group} · phase {item.phase}
-                              </p>
-                            </div>
-                            <span
-                              className={cn(
-                                "rounded-full px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.06em]",
-                                item.connected && item.isStub
-                                  ? "bg-[#fff1d6] text-[#8a5a12]"
-                                  : item.connected
-                                    ? "bg-emerald-400/15 text-emerald-200"
-                                    : item.status === "reconnect_required"
-                                      ? "bg-[#fff1d6] text-[#8a5a12]"
-                                      : "bg-[#f1efea] text-[color:var(--app-muted)]",
-                              )}
-                            >
-                              {statusLabel}
-                            </span>
-                          </div>
-                          <p className="mt-2 text-[11px] leading-snug text-[color:var(--app-muted)]">{item.description}</p>
-                          <div className="mt-2 space-y-0.5 text-[11px] text-[color:var(--app-muted)]">
-                            <p>
-                              Account:{" "}
-                              <span className="font-medium text-[var(--app-ink)]">{item.accountName || "—"}</span>
-                            </p>
-                            <p>
-                              Last sync:{" "}
-                              <span className="font-medium text-[var(--app-ink)]">
-                                {item.lastSyncAt ? fmtWhen(item.lastSyncAt) : "Never"}
-                              </span>
-                            </p>
-                          </div>
-                          {item.reconnectMessage ? (
-                            <p className="mt-2 rounded-lg bg-[#fff1d6] px-2 py-1.5 text-[11px] text-[#8a5a12]">
-                              {item.reconnectMessage}
-                            </p>
-                          ) : null}
-                          <div className="mt-3 flex flex-wrap gap-1.5">
-                            <button
-                              type="button"
-                              disabled={integrationBusy === item.provider}
-                              onClick={() => void openConnectModal(item.provider)}
-                              className="inline-flex h-7 items-center rounded-md bg-[#f04420] px-2.5 text-[11px] font-medium text-white disabled:opacity-50"
-                            >
-                              {integrationBusy === item.provider
-                                ? "…"
-                                : item.connected
-                                  ? "Update credentials"
-                                  : "Connect"}
-                            </button>
-                            {item.connected ? (
-                              <button
-                                type="button"
-                                disabled={integrationBusy === item.provider}
-                                onClick={() => void onDisconnectIntegration(item.provider, item.name)}
-                                className="inline-flex h-7 items-center rounded-md border border-[color:var(--app-border)] px-2.5 text-[11px] disabled:opacity-50"
-                              >
-                                Disconnect
-                              </button>
-                            ) : null}
-                          </div>
-                        </CrmPanel>
-                      )
-                    })}
-                  </div>
-                )}
+            <div className="flex flex-wrap gap-1.5">
+              {(settingsSection === "app"
+                ? ([
+                    ["general", "General"],
+                    ["audit", "Audit log"],
+                  ] as const)
+                : ([
+                    ["integrations", "Connections"],
+                    ["whatsapp", "WhatsApp"],
+                    ["forms", "Forms"],
+                    ["social", "Social"],
+                    ["google", "Google"],
+                  ] as const)
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setSettingsTab(id)}
+                  className={cn(
+                    "h-7 rounded-lg px-2.5 text-[11px] font-medium",
+                    settingsTab === id
+                      ? "bg-[var(--app-active-bg)] text-[var(--app-active-fg)]"
+                      : "border border-[color:var(--app-border)] bg-[var(--app-soft)] text-[color:var(--app-muted)]",
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
 
-                {connectOpen && connectSchema ? (
-                  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm">
-                    <form
-                      onSubmit={submitConnectForm}
-                      className="max-h-[90svh] w-full max-w-lg overflow-auto rounded-[1.25rem] border border-[color:var(--app-border)] bg-[var(--app-card)] p-4 text-[var(--app-ink)] shadow-2xl"
-                    >
-                      <div>
-                        <div className="flex items-start justify-between gap-3">
-                          <div>
-                            <h3 className="text-base font-semibold">Connect {connectSchema.name}</h3>
-                            <p className="mt-1 text-[12px] text-[color:var(--app-muted)]">{connectSchema.docs}</p>
-                          </div>
+            {settingsTab === "general" ? (
+              <div className="grid gap-3 xl:grid-cols-2">
+                <CrmPanel tint="dark" className="p-4 xl:col-span-2">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h2 className="text-base font-semibold">Workspace info</h2>
+                      <p className="mt-1 text-[12px] text-[color:var(--app-muted)]">
+                        Name, logo, contact details, and about — saved on this workspace.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setNav("streams")}
+                        className="h-8 rounded-lg border border-[color:var(--app-border)] px-3 text-[12px]"
+                      >
+                        Manage streams
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNav("users")}
+                        className="h-8 rounded-lg border border-[color:var(--app-border)] px-3 text-[12px]"
+                      >
+                        Manage users
+                      </button>
+                    </div>
+                  </div>
+
+                  {workspaceProfileLoading ? (
+                    <div className="mt-6 flex items-center gap-2 text-[12px] text-[color:var(--app-muted)]">
+                      <LoaderCircle className="h-4 w-4 animate-spin" />
+                      Loading workspace info…
+                    </div>
+                  ) : (
+                    <form onSubmit={onSaveWorkspaceProfile} className="mt-5 grid gap-4 lg:grid-cols-[11rem_minmax(0,1fr)]">
+                      <div className="space-y-3">
+                        <div className="grid aspect-square place-items-center overflow-hidden rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-soft)]">
+                          {workspaceBranding.logoUrl ? (
+                            <img
+                              src={workspaceBranding.logoUrl}
+                              alt={`${workspaceNameDraft || "Workspace"} logo`}
+                              className="h-full w-full object-contain p-3"
+                            />
+                          ) : (
+                            <span className="px-3 text-center text-[11px] text-[color:var(--app-faint)]">
+                              No logo yet
+                            </span>
+                          )}
+                        </div>
+                        <label className="inline-flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-soft)] text-[12px] font-medium hover:bg-[var(--app-hover)]">
+                          <Upload className="h-3.5 w-3.5" />
+                          Upload logo
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                            className="sr-only"
+                            onChange={(e) => onWorkspaceLogoFile(e.target.files?.[0] || null)}
+                          />
+                        </label>
+                        {workspaceBranding.logoUrl ? (
                           <button
                             type="button"
-                            className="text-[12px] text-[color:var(--app-muted)]"
-                            onClick={() => {
-                              setConnectOpen(false)
-                              setConnectSchema(null)
-                            }}
+                            onClick={() => setWorkspaceBranding((c) => ({ ...c, logoUrl: "" }))}
+                            className="h-8 w-full rounded-lg text-[11px] text-[color:var(--app-muted)] underline-offset-2 hover:underline"
                           >
-                            Close
+                            Remove logo
                           </button>
-                        </div>
-                        <div className="mt-3 space-y-2.5">
-                          {connectSchema.fields.map((field) => (
-                            <label key={field.key} className="block text-[12px] text-[color:var(--app-muted)]">
-                              {field.label}
-                              {field.required ? " *" : ""}
-                              {field.type === "select" ? (
-                                <select
-                                  value={connectValues[field.key] || ""}
-                                  onChange={(e) =>
-                                    setConnectValues((c) => ({ ...c, [field.key]: e.target.value }))
-                                  }
-                                  className={fieldClass}
-                                >
-                                  {(field.options || []).map((opt) => (
-                                    <option key={opt.value} value={opt.value}>
-                                      {opt.label}
-                                    </option>
-                                  ))}
-                                </select>
-                              ) : (
-                                <input
-                                  type={field.type}
-                                  required={field.required}
-                                  value={connectValues[field.key] || ""}
-                                  placeholder={field.placeholder}
-                                  onChange={(e) =>
-                                    setConnectValues((c) => ({ ...c, [field.key]: e.target.value }))
-                                  }
-                                  className={fieldClass}
-                                  autoComplete="off"
-                                />
-                              )}
-                            </label>
-                          ))}
-                        </div>
-                        {connectError ? (
-                          <p className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-700">
-                            {connectError}
-                          </p>
                         ) : null}
-                        <div className="mt-4 flex justify-end gap-2">
-                          <button
-                            type="button"
-                            className="h-9 rounded-lg border border-[color:var(--app-border)] px-3 text-[12px]"
-                            onClick={() => {
-                              setConnectOpen(false)
-                              setConnectSchema(null)
-                            }}
-                          >
-                            Cancel
-                          </button>
+                      </div>
+
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <label className="block text-[12px] text-[color:var(--app-muted)] sm:col-span-2">
+                          Workspace name
+                          <input
+                            value={workspaceNameDraft}
+                            onChange={(e) => setWorkspaceNameDraft(e.target.value)}
+                            required
+                            className={fieldClass}
+                          />
+                        </label>
+                        <label className="block text-[12px] text-[color:var(--app-muted)] sm:col-span-2">
+                          Tagline
+                          <input
+                            value={workspaceBranding.tagline}
+                            onChange={(e) => setWorkspaceBranding((c) => ({ ...c, tagline: e.target.value }))}
+                            placeholder="Short line under the brand"
+                            className={fieldClass}
+                          />
+                        </label>
+                        <label className="block text-[12px] text-[color:var(--app-muted)]">
+                          Website
+                          <input
+                            value={workspaceBranding.website}
+                            onChange={(e) => setWorkspaceBranding((c) => ({ ...c, website: e.target.value }))}
+                            placeholder="https://"
+                            className={fieldClass}
+                          />
+                        </label>
+                        <label className="block text-[12px] text-[color:var(--app-muted)]">
+                          Timezone
+                          <input
+                            value={workspaceTimezone}
+                            onChange={(e) => setWorkspaceTimezone(e.target.value)}
+                            placeholder="Asia/Kolkata"
+                            className={fieldClass}
+                          />
+                        </label>
+                        <label className="block text-[12px] text-[color:var(--app-muted)]">
+                          Email
+                          <input
+                            type="email"
+                            value={workspaceBranding.email}
+                            onChange={(e) => setWorkspaceBranding((c) => ({ ...c, email: e.target.value }))}
+                            className={fieldClass}
+                          />
+                        </label>
+                        <label className="block text-[12px] text-[color:var(--app-muted)]">
+                          Phone
+                          <input
+                            value={workspaceBranding.phone}
+                            onChange={(e) => setWorkspaceBranding((c) => ({ ...c, phone: e.target.value }))}
+                            className={fieldClass}
+                          />
+                        </label>
+                        <label className="block text-[12px] text-[color:var(--app-muted)] sm:col-span-2">
+                          Address
+                          <input
+                            value={workspaceBranding.address}
+                            onChange={(e) => setWorkspaceBranding((c) => ({ ...c, address: e.target.value }))}
+                            className={fieldClass}
+                          />
+                        </label>
+                        <label className="block text-[12px] text-[color:var(--app-muted)]">
+                          City
+                          <input
+                            value={workspaceBranding.city}
+                            onChange={(e) => setWorkspaceBranding((c) => ({ ...c, city: e.target.value }))}
+                            className={fieldClass}
+                          />
+                        </label>
+                        <label className="block text-[12px] text-[color:var(--app-muted)]">
+                          State
+                          <input
+                            value={workspaceBranding.state}
+                            onChange={(e) => setWorkspaceBranding((c) => ({ ...c, state: e.target.value }))}
+                            className={fieldClass}
+                          />
+                        </label>
+                        <label className="block text-[12px] text-[color:var(--app-muted)] sm:col-span-2">
+                          Country
+                          <input
+                            value={workspaceBranding.country}
+                            onChange={(e) => setWorkspaceBranding((c) => ({ ...c, country: e.target.value }))}
+                            className={fieldClass}
+                          />
+                        </label>
+                        <label className="block text-[12px] text-[color:var(--app-muted)] sm:col-span-2">
+                          About
+                          <textarea
+                            value={workspaceBranding.about}
+                            onChange={(e) => setWorkspaceBranding((c) => ({ ...c, about: e.target.value }))}
+                            rows={3}
+                            placeholder="What this workspace sells or supports"
+                            className={cn(fieldClass, "resize-y")}
+                          />
+                        </label>
+
+                        {workspaceProfileNotice ? (
+                          <div className="rounded-xl border border-[#2f9e6b]/40 bg-[#d8f0e4] px-3 py-2 text-[12px] font-medium text-[#1c1f2a] sm:col-span-2">
+                            {workspaceProfileNotice}
+                          </div>
+                        ) : null}
+                        {workspaceProfileError ? (
+                          <div className="rounded-xl border border-[#e8a39a] bg-[#fde8e4] px-3 py-2 text-[12px] text-[#9b2c1f] sm:col-span-2">
+                            {workspaceProfileError}
+                          </div>
+                        ) : null}
+
+                        <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
                           <button
                             type="submit"
-                            disabled={Boolean(integrationBusy)}
-                            className="inline-flex h-9 items-center rounded-lg bg-[#f04420] px-3 text-[12px] font-medium text-white disabled:opacity-50"
+                            disabled={workspaceProfileBusy || !workspaceNameDraft.trim()}
+                            className="inline-flex h-10 items-center justify-center rounded-xl bg-[#f04420] px-4 text-[13px] font-semibold text-white disabled:opacity-60"
                           >
-                            {integrationBusy === connectSchema.provider ? (
-                              <LoaderCircle className="mr-1.5 size-3.5 animate-spin" />
-                            ) : null}
-                            Verify & connect
+                            {workspaceProfileBusy ? "Saving…" : "Save workspace info"}
                           </button>
+                          <p className="text-[11px] text-[color:var(--app-faint)]">
+                            Slug stays <span className="font-medium text-[color:var(--app-muted)]">{getActiveWorkspace().slug}</span>
+                            {" · "}
+                            {metrics?.total_leads ?? leads.length} leads ·{" "}
+                            {streams.filter((s) => s.is_active).length} active streams
+                          </p>
                         </div>
                       </div>
                     </form>
+                  )}
+                </CrmPanel>
+                <CrmPanel tint="dark" className="p-4" delay={0.06}>
+                  <h2 className="text-base font-semibold">Agent</h2>
+                  <p className="mt-1 text-[12px] text-[color:var(--app-muted)]">
+                    Send activity and desk tools for this workspace.
+                  </p>
+                  <dl className="mt-4 space-y-3 text-sm">
+                    <div>
+                      <dt className="text-[11px] text-[color:var(--app-muted)]">Default sequence</dt>
+                      <dd className="font-medium">
+                        {overview?.sequence?.name || overview?.sequences?.find((s) => s.is_default)?.name || "—"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-[color:var(--app-muted)]">Messages logged today</dt>
+                      <dd className="font-medium tabular-nums">{metrics?.emails_logged ?? 0}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-[color:var(--app-muted)]">Active follow-ups</dt>
+                      <dd className="font-medium tabular-nums">{metrics?.active_followups ?? 0}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-[color:var(--app-muted)]">Notepad stickies</dt>
+                      <dd className="font-medium">
+                        {stickyEnabled ? "Enabled" : "Disabled"} · {stickyNotes.filter((n) => n.is_active).length}{" "}
+                        active
+                      </dd>
+                    </div>
+                  </dl>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setNav("notepad")}
+                      className="h-8 rounded-lg border border-[color:var(--app-border)] px-3 text-[12px]"
+                    >
+                      Open notepad
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNav("approvals")}
+                      className="h-8 rounded-lg border border-[color:var(--app-border)] px-3 text-[12px]"
+                    >
+                      Approvals
+                    </button>
                   </div>
-                ) : null}
+                </CrmPanel>
               </div>
+            ) : null}
+
+            {settingsTab === "integrations" ? (
+              <CrmPanel className="space-y-3 p-5">
+                <h2 className="text-sm font-semibold">Plugins marketplace</h2>
+                <p className="text-[12px] text-[color:var(--app-muted)]">
+                  Connectors and skills (Gmail, WhatsApp, Calendar, and more) now live under Plugins —
+                  the Claude-style marketplace for the sales agent.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPluginsSearch("")
+                    setNav("plugins")
+                  }}
+                  className="inline-flex h-9 items-center rounded-xl bg-[#f04420] px-3.5 text-[12px] font-semibold text-white"
+                >
+                  Open Plugins
+                </button>
+              </CrmPanel>
             ) : null}
 
             {settingsTab === "whatsapp" ? (
@@ -2830,6 +5198,823 @@ export function CrmPage() {
                 )}
               </div>
             </CrmPanel>
+          </div>
+        ) : null}
+
+        {nav === "plans" ? (
+          <div className="grid min-h-[min(36rem,calc(100vh-14rem))] gap-3 lg:grid-cols-[17.5rem_minmax(0,1fr)]">
+            {/* Left: plan list */}
+            <aside className="flex flex-col overflow-hidden rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-card)]">
+              <div className="space-y-2.5 p-3.5">
+                <h1 className="text-lg font-semibold tracking-tight text-[var(--app-ink)]">Plans</h1>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCreatePlanOpen(true)
+                    setCreatePlanQuery("")
+                  }}
+                  className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-[#f04420] px-3 text-[12px] font-semibold text-white"
+                >
+                  <Plus className="size-3.5" />
+                  Create a plan
+                </button>
+                <label className="flex items-center gap-2 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-input)] px-2.5 py-1.5">
+                  <Search className="size-3.5 shrink-0 text-[color:var(--app-faint)]" />
+                  <input
+                    value={plansListQuery}
+                    onChange={(e) => setPlansListQuery(e.target.value)}
+                    placeholder="Search by lead"
+                    className="w-full bg-transparent text-[12px] text-[var(--app-ink)] outline-none placeholder:text-[color:var(--app-faint)]"
+                  />
+                </label>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+                {savedPlansLoading ? (
+                  <div className="flex items-center gap-2 px-2 py-6 text-[12px] text-[color:var(--app-muted)]">
+                    <LoaderCircle className="size-3.5 animate-spin text-[#f04420]" />
+                    Loading plans…
+                  </div>
+                ) : savedPlans.length === 0 ? (
+                  <p className="px-2 py-8 text-center text-[12px] text-[color:var(--app-muted)]">
+                    No saved plans yet.
+                  </p>
+                ) : (
+                  <ul className="space-y-1">
+                    {savedPlans
+                      .filter((row) => {
+                        const q = plansListQuery.trim().toLowerCase()
+                        if (!q) return true
+                        return [
+                          row.lead.organisation_name,
+                          row.lead.contact_name,
+                          row.title,
+                          row.sequenceName,
+                        ]
+                          .filter(Boolean)
+                          .some((v) => String(v).toLowerCase().includes(q))
+                      })
+                      .map((row) => {
+                        const on = selectedSavedPlanId === row.id
+                        const lastDay = Math.max(0, ...row.plan.steps.map((s) => Number(s.day) || 0))
+                        const emailCount = row.plan.steps.filter((s) =>
+                          String(s.channel || "").toLowerCase().includes("email"),
+                        ).length
+                        const statusLabel =
+                          row.status === "approved"
+                            ? "Approved"
+                            : row.status === "saved" || !row.status
+                              ? "Not started"
+                              : row.status.replace(/_/g, " ")
+                        return (
+                          <li key={row.id}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedSavedPlanId(row.id)
+                                setSelectedPlanStepIndex(0)
+                                setPlanStepPreviewOpen(true)
+                              }}
+                              className={cn(
+                                "w-full rounded-xl px-3 py-2.5 text-left transition-colors",
+                                on
+                                  ? "bg-[#f04420]/12 ring-1 ring-[#f04420]/25"
+                                  : "hover:bg-[var(--app-hover)]",
+                              )}
+                            >
+                              <p className="truncate text-[13px] font-semibold text-[var(--app-ink)]">
+                                {row.lead.organisation_name || row.title}
+                              </p>
+                              <p className="mt-0.5 text-[11px] text-[color:var(--app-muted)]">
+                                {emailCount || row.plan.steps.length}{" "}
+                                {(emailCount || row.plan.steps.length) === 1 ? "email" : "emails"} over{" "}
+                                {lastDay || row.plan.steps.length} days
+                              </p>
+                              <p
+                                className={cn(
+                                  "mt-0.5 text-[11px] font-medium capitalize",
+                                  row.status === "approved" ? "text-emerald-600" : "text-[#f04420]",
+                                )}
+                              >
+                                {statusLabel}
+                              </p>
+                            </button>
+                          </li>
+                        )
+                      })}
+                  </ul>
+                )}
+              </div>
+            </aside>
+
+            {/* Right: plan detail */}
+            {(() => {
+              const selected = savedPlans.find((p) => p.id === selectedSavedPlanId)
+              if (!selected) {
+                return (
+                  <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[color:var(--app-border)] bg-[var(--app-card)]/60 px-6 py-16 text-center">
+                    <MapIcon className="size-9 text-[color:var(--app-faint)]" />
+                    <p className="mt-3 text-[14px] font-medium text-[var(--app-ink)]">Select a plan</p>
+                    <p className="mt-1 max-w-sm text-[12px] text-[color:var(--app-muted)]">
+                      Pick a lead on the left, or create a new outreach plan.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setCreatePlanOpen(true)}
+                      className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#f04420] px-3.5 text-[12px] font-semibold text-white"
+                    >
+                      <Plus className="size-3.5" />
+                      Create a plan
+                    </button>
+                  </div>
+                )
+              }
+
+              const steps = selected.plan.steps
+              const stepIndex = Math.min(selectedPlanStepIndex, Math.max(0, steps.length - 1))
+              const activeStep = steps[stepIndex]
+              const streamLabel = selected.lead.stream_name || "All streams"
+              const blurb =
+                selected.plan.scheduleNote ||
+                selected.plan.summary ||
+                `${selected.sequenceName || "Outreach"}, ${streamLabel.toLowerCase()}. Follow-ups pause if they reply.`
+
+              return (
+                <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-card)]">
+                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[color:var(--app-border)] px-5 py-4">
+                    <div className="min-w-0 max-w-xl">
+                      <h2 className="truncate text-xl font-semibold tracking-tight text-[var(--app-ink)]">
+                        {selected.lead.organisation_name || selected.title}
+                      </h2>
+                      <p className="mt-1 text-[13px] leading-snug text-[color:var(--app-muted)]">{blurb}</p>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => void onDeleteSavedPlan(selected.id)}
+                        className="inline-flex h-9 items-center rounded-xl border border-[color:var(--app-border)] px-3 text-[12px] font-medium text-[var(--app-ink)]"
+                      >
+                        Delete
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const lead = leads.find((l) => l.id === selected.lead.id)
+                          if (lead) void onAskLeadAgent(lead)
+                          else setNotice("Open Leads and use Ask agent on this contact to regenerate.")
+                        }}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[color:var(--app-border)] px-3 text-[12px] font-medium"
+                      >
+                        <Sparkles className="size-3.5" />
+                        Regenerate
+                      </button>
+                      {selected.status === "approved" && selected.sequenceId ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedSequenceId(selected.sequenceId!)
+                            setNav("sequences")
+                          }}
+                          className="inline-flex h-9 items-center rounded-xl border border-[color:var(--app-border)] px-3.5 text-[12px] font-semibold text-[var(--app-ink)]"
+                        >
+                          Open sequence
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        disabled={planApproving || !selected.plan.steps.length}
+                        onClick={() => void onApprovePlanAsSequence(selected)}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#f04420] px-3.5 text-[12px] font-semibold text-white disabled:opacity-50"
+                      >
+                        {planApproving ? (
+                          <LoaderCircle className="size-3.5 animate-spin" />
+                        ) : (
+                          <Check className="size-3.5" />
+                        )}
+                        {planApproving
+                          ? "Creating…"
+                          : selected.status === "approved"
+                            ? "Recreate sequence"
+                            : "Approve & create sequence"}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div
+                    className={cn(
+                      "grid min-h-0 flex-1 gap-0 lg:grid-cols-[minmax(14rem,18rem)_minmax(0,1fr)]",
+                      !planStepPreviewOpen && "lg:grid-cols-1",
+                    )}
+                  >
+                    <div className="min-h-0 overflow-y-auto border-b border-[color:var(--app-border)] px-3 py-3 lg:border-b-0 lg:border-r">
+                      <ol className="space-y-1">
+                        {steps.map((step, index) => {
+                          const on = index === stepIndex
+                          return (
+                            <li key={`${selected.id}-tl-${index}`}>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedPlanStepIndex(index)
+                                  setPlanStepPreviewOpen(true)
+                                }}
+                                className={cn(
+                                  "flex w-full items-start gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors",
+                                  on
+                                    ? "bg-[var(--app-panel)] ring-1 ring-[#f04420]/45"
+                                    : "hover:bg-[var(--app-hover)]",
+                                )}
+                              >
+                                <span className="mt-0.5 shrink-0 text-[12px] font-bold text-[#f04420]">
+                                  Day {step.day}
+                                </span>
+                                <span className="min-w-0">
+                                  <span className="block truncate text-[13px] font-medium text-[var(--app-ink)]">
+                                    {step.title}
+                                  </span>
+                                  <span className="block text-[11px] capitalize text-[color:var(--app-muted)]">
+                                    {step.channel || "Email"}
+                                  </span>
+                                </span>
+                              </button>
+                            </li>
+                          )
+                        })}
+                      </ol>
+                    </div>
+
+                    {planStepPreviewOpen && activeStep ? (
+                      <div className="relative min-h-0 overflow-y-auto p-4 sm:p-5">
+                        <button
+                          type="button"
+                          aria-label="Close preview"
+                          onClick={() => setPlanStepPreviewOpen(false)}
+                          className="absolute right-3 top-3 grid size-8 place-items-center rounded-full bg-[var(--app-ink)]/80 text-white hover:bg-[var(--app-ink)]"
+                        >
+                          <X className="size-3.5" />
+                        </button>
+                        <div className="rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-panel)] p-4 shadow-sm sm:p-5">
+                          <div className="flex flex-wrap items-center justify-between gap-2 pr-8">
+                            <p className="text-[14px] font-semibold text-[var(--app-ink)]">
+                              Day {activeStep.day}: {activeStep.title}
+                            </p>
+                            <div className="flex flex-wrap gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const gmailOk = integrations.some((i) => i.provider === "gmail" && i.connected)
+                                  if (!gmailOk) {
+                                    setPluginsSearch("gmail")
+                                    setNav("plugins")
+                                    setNotice("Connect Gmail in Plugins so the agent can send test emails.")
+                                    return
+                                  }
+                                  setNotice("Test send uses your connected Gmail mailbox.")
+                                }}
+                                className="inline-flex h-8 items-center rounded-lg border border-[color:var(--app-border)] px-2.5 text-[11px] font-medium"
+                              >
+                                Send test
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const lead = leads.find((l) => l.id === selected.lead.id)
+                                  if (lead) void onAskLeadAgent(lead)
+                                  else setNotice("Regenerate the plan to revise this email.")
+                                }}
+                                className="inline-flex h-8 items-center rounded-lg border border-[color:var(--app-border)] px-2.5 text-[11px] font-medium"
+                              >
+                                Edit email
+                              </button>
+                            </div>
+                          </div>
+                          {activeStep.subject ? (
+                            <p className="mt-4 text-[15px] font-semibold text-[var(--app-ink)]">
+                              {activeStep.subject}
+                            </p>
+                          ) : null}
+                          <div className="mt-3 whitespace-pre-wrap text-[13px] leading-relaxed text-[var(--app-ink)]">
+                            {activeStep.body}
+                          </div>
+                        </div>
+                        {selected.plan.nextAction && stepIndex === 0 ? (
+                          <p className="mt-3 text-[12px] text-[color:var(--app-muted)]">
+                            <span className="font-semibold text-[#f04420]">Next action:</span>{" "}
+                            {selected.plan.nextAction}
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <div className="hidden items-center justify-center p-8 text-[13px] text-[color:var(--app-muted)] lg:flex">
+                        Select a day to preview the email.
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )
+            })()}
+          </div>
+        ) : null}
+
+        {oauthFail ? (
+          <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="oauth-fail-title"
+              className="w-full max-w-md overflow-hidden rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-panel)] shadow-xl"
+            >
+              <div className="flex items-start gap-3 border-b border-[color:var(--app-border)] px-5 py-4">
+                <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl bg-red-500/15 text-red-600">
+                  <Mail className="size-4" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h2 id="oauth-fail-title" className="text-[15px] font-semibold text-[var(--app-ink)]">
+                    {oauthFail.code === "access_denied"
+                      ? "Google blocked this connection"
+                      : "Couldn’t connect Google"}
+                  </h2>
+                  <p className="mt-0.5 text-[12px] text-[color:var(--app-muted)]">
+                    {(oauthFail.provider || "gmail").replace(/_/g, " ")} · {oauthFail.code}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close"
+                  onClick={() => setOauthFail(null)}
+                  className="grid size-8 shrink-0 place-items-center rounded-lg text-[color:var(--app-muted)] hover:bg-[var(--app-hover)] hover:text-[var(--app-ink)]"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+              <div className="space-y-3 px-5 py-4 text-[13px] leading-relaxed text-[var(--app-ink)]">
+                {oauthFail.code === "access_denied" ? (
+                  <>
+                    <p>
+                      The app is still in Google <strong>Testing</strong> mode, so only approved test
+                      users can connect.
+                    </p>
+                    <ol className="list-decimal space-y-1.5 pl-4 text-[12px] text-[color:var(--app-muted)]">
+                      <li>
+                        Open Google Cloud → <strong>APIs &amp; Services</strong> →{" "}
+                        <strong>OAuth consent screen</strong>
+                      </li>
+                      <li>
+                        Under <strong>Test users</strong>, add the Gmail you used to sign in
+                      </li>
+                      <li>Save, wait about a minute, then try Connect again</li>
+                    </ol>
+                  </>
+                ) : (
+                  <p className="text-[color:var(--app-muted)]">
+                    {oauthFail.description ||
+                      "Google returned an error before the connection finished. Try again, or check OAuth credentials in .env.local."}
+                  </p>
+                )}
+                {oauthFail.description && oauthFail.code === "access_denied" ? (
+                  <p className="rounded-xl bg-[var(--app-soft)] px-3 py-2 text-[11px] text-[color:var(--app-muted)]">
+                    {oauthFail.description}
+                  </p>
+                ) : null}
+              </div>
+              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[color:var(--app-border)] px-5 py-3">
+                <a
+                  href="https://console.cloud.google.com/apis/credentials/consent"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex h-9 items-center rounded-xl border border-[color:var(--app-border)] px-3 text-[12px] font-medium text-[var(--app-ink)] hover:bg-[var(--app-hover)]"
+                >
+                  Open Google Console
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const provider = oauthFail.provider || "gmail"
+                    setOauthFail(null)
+                    void openConnectModal(provider)
+                  }}
+                  className="inline-flex h-9 items-center rounded-xl bg-[#f04420] px-3 text-[12px] font-semibold text-white"
+                >
+                  Try again
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        {notice || error ? (
+          <div
+            className="pointer-events-none fixed bottom-4 right-4 z-[80] flex w-[min(22rem,calc(100vw-1.5rem))] flex-col gap-2 sm:bottom-6 sm:right-6"
+            aria-live="polite"
+          >
+            {notice ? (
+              <div className="pointer-events-auto flex items-start gap-2 rounded-2xl border border-[color:var(--app-border)] border-l-[3px] border-l-emerald-500 bg-[var(--app-panel)] px-3.5 py-3 text-[13px] text-[var(--app-ink)] shadow-[0_12px_40px_rgba(0,0,0,0.28)]">
+                <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-emerald-500/20 text-emerald-600">
+                  <Check className="size-3.5" />
+                </span>
+                <p className="min-w-0 flex-1 leading-snug">{notice}</p>
+                <button
+                  type="button"
+                  aria-label="Dismiss"
+                  onClick={() => setNotice("")}
+                  className="grid size-7 shrink-0 place-items-center rounded-lg text-[color:var(--app-muted)] hover:bg-[var(--app-hover)] hover:text-[var(--app-ink)]"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            ) : null}
+            {error ? (
+              <div className="pointer-events-auto flex items-start gap-2 rounded-2xl border border-[color:var(--app-border)] border-l-[3px] border-l-red-500 bg-[var(--app-panel)] px-3.5 py-3 text-[13px] text-[var(--app-ink)] shadow-[0_12px_40px_rgba(0,0,0,0.28)]">
+                <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-red-500/20 text-red-600">
+                  <X className="size-3.5" />
+                </span>
+                <p className="min-w-0 flex-1 leading-snug">{error}</p>
+                <button
+                  type="button"
+                  aria-label="Dismiss"
+                  onClick={() => setError("")}
+                  className="grid size-7 shrink-0 place-items-center rounded-lg text-[color:var(--app-muted)] hover:bg-[var(--app-hover)] hover:text-[var(--app-ink)]"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        {leadPlanOpen ? (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm">
+            <div className="flex max-h-[min(42rem,90vh)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-panel)] shadow-xl">
+              <div className="flex items-start justify-between gap-3 border-b border-[color:var(--app-border)] px-5 py-4">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--app-faint)]">
+                    Ask agent · outreach plan
+                  </p>
+                  <h3 className="mt-1 truncate text-lg font-semibold">
+                    {leadPlanLead?.organisation_name || "Lead plan"}
+                  </h3>
+                  <p className="mt-0.5 text-[12px] text-[color:var(--app-muted)]">
+                    {[leadPlanLead?.contact_name, leadPlanLead?.stream_name || "All streams"]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    {leadPlanMeta ? ` · ${leadPlanMeta}` : ""}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close"
+                  onClick={() => setLeadPlanOpen(false)}
+                  className="grid size-8 shrink-0 place-items-center rounded-xl text-[color:var(--app-muted)] hover:bg-[var(--app-hover)] hover:text-[var(--app-ink)]"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+                {leadPlanBusy ? (
+                  <div className="flex items-center gap-2 py-10 text-[13px] text-[color:var(--app-muted)]">
+                    <LoaderCircle className="size-4 animate-spin text-[#f04420]" />
+                    Building flow, timings, and content…
+                  </div>
+                ) : leadPlanError ? (
+                  <p className="rounded-xl border border-[#e8a39a] bg-[#fde8e4] px-3 py-2 text-[12px] text-[#9b2c1f]">
+                    {leadPlanError}
+                  </p>
+                ) : leadPlan ? (
+                  <div className="space-y-4">
+                    {leadPlan.summary ? (
+                      <p className="text-[13px] leading-relaxed text-[var(--app-ink)]">{leadPlan.summary}</p>
+                    ) : null}
+
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      <div className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-soft)] px-3 py-2.5">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[color:var(--app-faint)]">
+                          Send time
+                        </p>
+                        <p className="mt-1 text-[14px] font-semibold">{leadPlan.sendTime || "—"}</p>
+                      </div>
+                      <div className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-soft)] px-3 py-2.5">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[color:var(--app-faint)]">
+                          Timezone
+                        </p>
+                        <p className="mt-1 text-[14px] font-semibold">{leadPlan.timezoneHint || "—"}</p>
+                      </div>
+                      <div className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-soft)] px-3 py-2.5 sm:col-span-1">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[color:var(--app-faint)]">
+                          Steps
+                        </p>
+                        <p className="mt-1 text-[14px] font-semibold">{leadPlan.steps.length}</p>
+                      </div>
+                    </div>
+
+                    {leadPlan.scheduleNote ? (
+                      <p className="rounded-xl border border-[color:var(--app-border)]/80 bg-[var(--app-soft)]/60 px-3 py-2 text-[12px] text-[color:var(--app-muted)]">
+                        {leadPlan.scheduleNote}
+                      </p>
+                    ) : null}
+
+                    <ol className="space-y-3">
+                      {leadPlan.steps.map((step, index) => (
+                        <li
+                          key={`${step.day}-${step.title}-${index}`}
+                          className="rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-card)] p-3.5"
+                        >
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="inline-flex h-7 min-w-7 items-center justify-center rounded-lg bg-[#f04420]/12 px-2 text-[11px] font-bold text-[#f04420]">
+                              D{step.day}
+                            </span>
+                            <p className="text-[13px] font-semibold text-[var(--app-ink)]">{step.title}</p>
+                            <span className="rounded-full border border-[color:var(--app-border)] px-2 py-0.5 text-[10px] uppercase tracking-[0.08em] text-[color:var(--app-muted)]">
+                              {step.channel}
+                            </span>
+                          </div>
+                          {step.subject ? (
+                            <p className="mt-2 text-[12px] text-[color:var(--app-muted)]">
+                              <span className="font-medium text-[var(--app-ink)]">Subject:</span> {step.subject}
+                            </p>
+                          ) : null}
+                          <p className="mt-2 whitespace-pre-wrap rounded-xl bg-[var(--app-soft)] px-3 py-2.5 text-[12px] leading-relaxed text-[var(--app-ink)]">
+                            {step.body}
+                          </p>
+                        </li>
+                      ))}
+                    </ol>
+
+                    {leadPlan.nextAction ? (
+                      <div className="rounded-xl border border-[#f04420]/25 bg-[#f04420]/08 px-3.5 py-3">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#f04420]">
+                          Next action
+                        </p>
+                        <p className="mt-1 text-[13px] font-medium text-[var(--app-ink)]">{leadPlan.nextAction}</p>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : (
+                  <p className="py-8 text-center text-[13px] text-[color:var(--app-muted)]">No plan yet.</p>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[color:var(--app-border)] px-5 py-3">
+                <div className="min-w-0 text-[11px] text-[color:var(--app-muted)]">
+                  {leadPlanSaveNotice ? (
+                    <span className="inline-flex items-center gap-1 text-emerald-600">
+                      <Check className="size-3.5" />
+                      {leadPlanSaveNotice}
+                    </span>
+                  ) : !integrations.some((i) => i.provider === "gmail" && i.connected) ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLeadPlanOpen(false)
+                        setPluginsSearch("gmail")
+                        setNav("plugins")
+                      }}
+                      className="inline-flex items-center gap-1 font-medium text-[#f04420] hover:underline"
+                    >
+                      Connect Gmail to send this plan
+                    </button>
+                  ) : !integrations.some((i) => i.provider === "whatsapp" && i.connected) ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLeadPlanOpen(false)
+                        setPluginsSearch("whatsapp")
+                        setNav("plugins")
+                      }}
+                      className="inline-flex items-center gap-1 font-medium text-[#f04420] hover:underline"
+                    >
+                      Connect WhatsApp for multi-channel
+                    </button>
+                  ) : (
+                    <span>Save captures the full step flow for this lead under Plans.</span>
+                  )}
+                </div>
+                <div className="flex flex-wrap justify-end gap-2">
+                  {leadPlanLead?.id ? (
+                    <button
+                      type="button"
+                      disabled={leadPlanBusy}
+                      onClick={() => {
+                        const lead = leads.find((l) => l.id === leadPlanLead.id)
+                        if (lead) void onAskLeadAgent(lead)
+                      }}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[color:var(--app-border)] px-3 text-[12px] font-medium disabled:opacity-50"
+                    >
+                      <Sparkles className="size-3.5" />
+                      Regenerate
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    disabled={!leadPlan || leadPlanBusy || leadPlanSaving}
+                    onClick={() => void onSaveLeadPlan()}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-soft)] px-3 text-[12px] font-semibold disabled:opacity-50"
+                  >
+                    {leadPlanSaving ? (
+                      <LoaderCircle className="size-3.5 animate-spin" />
+                    ) : (
+                      <Bookmark className="size-3.5" />
+                    )}
+                    {leadPlanSaving ? "Saving…" : "Save Plan"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLeadPlanOpen(false)
+                      if (leadPlanSaveNotice) setNav("plans")
+                    }}
+                    className="inline-flex h-9 items-center rounded-xl bg-[#f04420] px-4 text-[12px] font-semibold text-white"
+                  >
+                    {leadPlanSaveNotice ? "View Plans" : "Close"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        {connectOpen && connectSchema ? (
+          <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm">
+            <form
+              onSubmit={submitConnectForm}
+              className="max-h-[90svh] w-full max-w-lg overflow-auto rounded-[1.25rem] border border-[color:var(--app-border)] bg-[var(--app-card)] p-4 text-[var(--app-ink)] shadow-2xl"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-base font-semibold">Connect {connectSchema.name}</h3>
+                  <p className="mt-1 text-[12px] text-[color:var(--app-muted)]">{connectSchema.docs}</p>
+                </div>
+                <button
+                  type="button"
+                  className="text-[12px] text-[color:var(--app-muted)]"
+                  onClick={() => {
+                    setConnectOpen(false)
+                    setConnectSchema(null)
+                  }}
+                >
+                  Close
+                </button>
+              </div>
+              <div className="mt-3 space-y-2.5">
+                {connectSchema.fields.map((field) => (
+                  <label key={field.key} className="block text-[12px] text-[color:var(--app-muted)]">
+                    {field.label}
+                    {field.required ? " *" : ""}
+                    {field.type === "select" ? (
+                      <select
+                        value={connectValues[field.key] || ""}
+                        onChange={(e) => setConnectValues((c) => ({ ...c, [field.key]: e.target.value }))}
+                        className={fieldClass}
+                      >
+                        {(field.options || []).map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type={field.type}
+                        required={field.required}
+                        value={connectValues[field.key] || ""}
+                        placeholder={field.placeholder}
+                        onChange={(e) => setConnectValues((c) => ({ ...c, [field.key]: e.target.value }))}
+                        className={fieldClass}
+                        autoComplete="off"
+                      />
+                    )}
+                  </label>
+                ))}
+              </div>
+              {connectError ? (
+                <p className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-700">
+                  {connectError}
+                </p>
+              ) : null}
+              <div className="mt-4 flex justify-end gap-2">
+                <button
+                  type="button"
+                  className="h-9 rounded-lg border border-[color:var(--app-border)] px-3 text-[12px]"
+                  onClick={() => {
+                    setConnectOpen(false)
+                    setConnectSchema(null)
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={Boolean(integrationBusy)}
+                  className="inline-flex h-9 items-center rounded-lg bg-[#f04420] px-3 text-[12px] font-medium text-white disabled:opacity-50"
+                >
+                  {integrationBusy === connectSchema.provider ? (
+                    <LoaderCircle className="mr-1.5 size-3.5 animate-spin" />
+                  ) : null}
+                  Verify & connect
+                </button>
+              </div>
+            </form>
+          </div>
+        ) : null}
+
+        {planDefaultPrompt ? (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm">
+            <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-panel)] shadow-xl">
+              <div className="px-5 py-4">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--app-faint)]">
+                  Sequence created
+                </p>
+                <h3 className="mt-1 text-lg font-semibold text-[var(--app-ink)]">
+                  Use this sequence only for this lead?
+                </h3>
+                <p className="mt-2 text-[13px] leading-relaxed text-[color:var(--app-muted)]">
+                  <span className="font-medium text-[var(--app-ink)]">{planDefaultPrompt.sequenceName}</span>{" "}
+                  stays lead-specific for{" "}
+                  <span className="font-medium text-[var(--app-ink)]">{planDefaultPrompt.leadName}</span>.
+                  All other leads keep the workspace default until they get their own approved plan.
+                </p>
+              </div>
+              <div className="flex flex-wrap justify-end gap-2 border-t border-[color:var(--app-border)] px-5 py-3">
+                <button
+                  type="button"
+                  onClick={() => void onConfirmLeadDefaultSequence(false)}
+                  className="inline-flex h-9 items-center rounded-xl border border-[color:var(--app-border)] px-3 text-[12px] font-medium"
+                >
+                  Keep for later
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void onConfirmLeadDefaultSequence(true)}
+                  className="inline-flex h-9 items-center rounded-xl bg-[#f04420] px-3.5 text-[12px] font-semibold text-white"
+                >
+                  Yes, assign to this lead
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        {createPlanOpen ? (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm">
+            <div className="flex max-h-[min(36rem,90vh)] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-panel)] shadow-xl">
+              <div className="flex items-start justify-between gap-3 border-b border-[color:var(--app-border)] px-5 py-4">
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--app-faint)]">
+                    Create a Plan
+                  </p>
+                  <h3 className="mt-1 text-lg font-semibold">Pick a lead</h3>
+                  <p className="mt-0.5 text-[12px] text-[color:var(--app-muted)]">
+                    Ask agent builds the outreach flow — then Save Plan stores it here.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close"
+                  onClick={() => setCreatePlanOpen(false)}
+                  className="grid size-8 shrink-0 place-items-center rounded-xl text-[color:var(--app-muted)] hover:bg-[var(--app-hover)]"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+              <div className="border-b border-[color:var(--app-border)] px-4 py-2.5">
+                <label className="flex items-center gap-2 rounded-xl bg-[var(--app-input)] px-3 py-2">
+                  <Search className="size-3.5 text-[color:var(--app-faint)]" />
+                  <input
+                    value={createPlanQuery}
+                    onChange={(e) => setCreatePlanQuery(e.target.value)}
+                    placeholder="Search organisation or contact…"
+                    className="w-full bg-transparent text-[13px] outline-none placeholder:text-[color:var(--app-faint)]"
+                  />
+                </label>
+              </div>
+              <ul className="min-h-0 flex-1 overflow-y-auto">
+                {leads
+                  .filter((lead) => {
+                    const q = createPlanQuery.trim().toLowerCase()
+                    if (!q) return true
+                    return [lead.organisation_name, lead.contact_name, lead.stream_name]
+                      .filter(Boolean)
+                      .some((v) => String(v).toLowerCase().includes(q))
+                  })
+                  .slice(0, 40)
+                  .map((lead) => (
+                    <li key={lead.id}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCreatePlanOpen(false)
+                          void onAskLeadAgent(lead)
+                        }}
+                        className="flex w-full flex-col gap-0.5 px-5 py-3 text-left hover:bg-[var(--app-hover)]"
+                      >
+                        <p className="truncate text-[13px] font-semibold">
+                          {lead.organisation_name || "Untitled lead"}
+                        </p>
+                        <p className="truncate text-[11px] text-[color:var(--app-muted)]">
+                          {[lead.contact_name, lead.stream_name || "All streams"].filter(Boolean).join(" · ")}
+                        </p>
+                      </button>
+                    </li>
+                  ))}
+              </ul>
+            </div>
           </div>
         ) : null}
       </SalesAgentShell>

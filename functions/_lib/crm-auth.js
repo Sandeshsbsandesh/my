@@ -247,7 +247,7 @@ export async function ensureUserWorkspace(sql, user, preferredName = "") {
 
 export async function listUserWorkspaces(sql, userId) {
   return sql`
-    select o.id, o.name, o.slug, m.role, m.created_at
+    select o.id, o.name, o.slug, o.timezone, o.branding_json, m.role, m.created_at
     from organization_members m
     join organizations o on o.id = m.organization_id
     where m.user_id = ${userId}
@@ -262,6 +262,8 @@ export async function listAllWorkspaces(sql) {
       o.id,
       o.name,
       o.slug,
+      o.timezone,
+      o.branding_json,
       'admin'::text as role,
       o.created_at
     from organizations o

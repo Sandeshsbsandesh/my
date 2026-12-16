@@ -137,6 +137,97 @@ export function createNode(
   }
 }
 
+/** Build a linear flowchart from a saved outreach plan (email + wait delays). */
+export function graphFromOutreachPlan(
+  plan: {
+    summary?: string
+    sendTime?: string
+    timezoneHint?: string
+    steps: Array<{
+      day: number
+      title: string
+      channel?: string
+      subject?: string
+      body?: string
+    }>
+  },
+  name = "Outreach plan",
+): SequenceGraph {
+  const trigger = createNode("trigger", { x: 40, y: 120 }, {
+    label: "Plan approved",
+    config: { event: "plan.approved" },
+  })
+  const nodes: SequenceGraphNode[] = [trigger]
+  const edges: SequenceGraphEdge[] = []
+  let prev = trigger.id
+  let x = 280
+  let prevDay = 0
+
+  const steps = Array.isArray(plan.steps) ? plan.steps : []
+  steps.forEach((step, index) => {
+    const day = Number(step.day) || 0
+    const delayDays = index === 0 ? day : Math.max(0, day - prevDay)
+
+    if (delayDays > 0) {
+      const wait = createNode("wait", { x, y: 120 }, {
+        label: `Wait ${delayDays} day${delayDays === 1 ? "" : "s"}`,
+        config: {
+          days: delayDays,
+          businessHoursOnly: true,
+          until: plan.sendTime || "",
+          timezone: plan.timezoneHint || "Asia/Kolkata",
+        },
+      })
+      nodes.push(wait)
+      edges.push({
+        id: uid("e"),
+        source: prev,
+        target: wait.id,
+        label: `+${delayDays}d`,
+      })
+      prev = wait.id
+      x += 240
+    }
+
+    const channel = String(step.channel || "email").toLowerCase()
+    const isWa = channel.includes("whatsapp") || channel === "wa"
+    const email = createNode(isWa ? "whatsapp" : "email", { x, y: 120 }, {
+      label: step.title || `Day ${day}`,
+      config: {
+        ...defaultConfig(isWa ? "whatsapp" : "email"),
+        subject: step.subject || step.title || `Day ${day}`,
+        body: step.body || "",
+        promptKey: `plan_d${day}_${index}`,
+        delayDays,
+        approval: index === 0,
+      },
+    })
+    nodes.push(email)
+    edges.push({ id: uid("e"), source: prev, target: email.id })
+    prev = email.id
+    prevDay = day
+    x += 240
+  })
+
+  const exit = createNode("exit", { x, y: 120 }, { label: "Handoff" })
+  nodes.push(exit)
+  edges.push({ id: uid("e"), source: prev, target: exit.id })
+
+  return {
+    nodes,
+    edges,
+    rules: {
+      ...DEFAULT_RULES,
+      stopOnReply: true,
+      timezone: plan.timezoneHint?.includes("IST") || !plan.timezoneHint ? "Asia/Kolkata" : plan.timezoneHint,
+      sendWindow: plan.sendTime ? `${plan.sendTime}-18:00` : DEFAULT_RULES.sendWindow,
+      maxTouches: Math.max(DEFAULT_RULES.maxTouches, steps.length),
+      entryCriteria: name ? `From plan: ${name}` : "",
+      exitCriteria: "Stop if lead replies or unsubscribes",
+    },
+  }
+}
+
 /** Build a linear agent graph from legacy sequence_steps rows. */
 export function graphFromLegacySteps(
   steps: Array<{ delay_days: number; prompt_key: string; label?: string | null; action_type?: string }>,
@@ -223,6 +314,7 @@ export const SEQUENCE_VARIABLES = [
   "{{lead.name}}",
   "{{lead.email}}",
   "{{org}}",
+  "{{stream}}",
   "{{last_reply}}",
   "{{stage}}",
   "{{source}}",
@@ -234,6 +326,7 @@ export function renderTemplate(text: string, vars: Record<string, string>) {
       "lead.name": vars.name || vars["lead.name"] || "",
       "lead.email": vars.email || vars["lead.email"] || "",
       org: vars.org || "",
+      stream: vars.stream || vars["stream"] || "",
       last_reply: vars.last_reply || "",
       stage: vars.stage || "",
       source: vars.source || "",

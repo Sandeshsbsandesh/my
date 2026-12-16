@@ -6,7 +6,10 @@ export async function withOrgAuth(context, handler) {
   if (context.request.method === "OPTIONS") return corsJson(204, {})
   try {
     const url = new URL(context.request.url)
-    const slug = url.searchParams.get("org") || "goodkarma"
+    const slug = String(url.searchParams.get("org") || "").trim()
+    if (!slug) {
+      return corsJson(400, { ok: false, error: "org (workspace id) required" })
+    }
     const access = await requireOrgAccess(context.request, context.env || {}, slug)
     return await handler({ ...context, access, url, slug: access.org.slug })
   } catch (error) {

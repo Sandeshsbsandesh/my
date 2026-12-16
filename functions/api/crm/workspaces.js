@@ -18,13 +18,20 @@ export async function onRequest(context) {
       const workspaces = await listWorkspacesForUser(sql, user, env)
       return corsJson(200, {
         ok: true,
-        workspaces: workspaces.map((w) => ({
-          id: w.slug,
-          name: w.name,
-          slug: w.slug,
-          role: w.role,
-          createdAt: w.created_at,
-        })),
+        workspaces: workspaces.map((w) => {
+          const branding =
+            w.branding_json && typeof w.branding_json === "object" ? w.branding_json : {}
+          return {
+            id: w.slug,
+            name: w.name,
+            slug: w.slug,
+            role: w.role,
+            timezone: w.timezone || "Asia/Kolkata",
+            logoUrl: typeof branding.logoUrl === "string" ? branding.logoUrl : "",
+            websiteUrl: typeof branding.website === "string" ? branding.website : "",
+            createdAt: w.created_at,
+          }
+        }),
       })
     }
 

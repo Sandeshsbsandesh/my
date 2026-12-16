@@ -1,5 +1,6 @@
-# Prefer static about for crawlers / direct visits (HTML without JS).
+# Prefer static HTML for crawlers / direct visits (content without waiting on JS).
 /about  /about/  302
+/testimonials  /testimonials/  302
 
 # SPA fallback for the React app.
 /*  /index.html  200

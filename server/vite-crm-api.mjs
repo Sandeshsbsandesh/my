@@ -3,18 +3,31 @@ import path from "path"
 import { fileURLToPath } from "url"
 import nodemailer from "nodemailer"
 import {
+  bulkCreateLeads,
   createLead,
+  deleteLead,
+  getLead,
   getOverview,
-  getSequenceDetail,
   listActivities,
   listJobs,
   listLeads,
-  listSequences,
-  resetSequenceToTemplate,
+  updateLead,
   runCron,
-  setDefaultSequence,
-  updateSequenceSteps,
 } from "../functions/_lib/crm-service.js"
+import {
+  createStream,
+  deleteStream,
+  listStreams,
+  updateStream,
+} from "../functions/_lib/crm-streams.js"
+import {
+  createNote,
+  deleteNote,
+  getNotepad,
+  saveScratch,
+  updateNote,
+  updateNotepadSettings,
+} from "../functions/_lib/crm-notes.js"
 import { MAIL } from "../functions/_lib/mail-config.js"
 import { listOccasions } from "../functions/_lib/crm-occasions.js"
 import {
@@ -62,6 +75,13 @@ import { onRequest as boostPrOnRequest } from "../functions/api/crm/boost-pr.js"
 import { onRequest as campaignsOnRequest } from "../functions/api/crm/campaigns.js"
 import { onRequest as designPrintOnRequest } from "../functions/api/crm/design-print.js"
 import { onRequest as creatorsOnRequest } from "../functions/api/crm/creators.js"
+import { onRequest as workspaceProfileOnRequest } from "../functions/api/crm/workspace-profile.js"
+import { onRequest as briefingOnRequest } from "../functions/api/crm/briefing.js"
+import { onRequest as askOnRequest } from "../functions/api/crm/ask.js"
+import { onRequest as plansOnRequest } from "../functions/api/crm/plans.js"
+import { onRequest as sequencesOnRequest } from "../functions/api/crm/sequences.js"
+import { onRequest as oauthGoogleOnRequest } from "../functions/api/crm/oauth-google.js"
+import { onRequest as googleOauthCallbackOnRequest } from "../functions/api/crm/google-oauth-callback.js"
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 
@@ -98,7 +118,7 @@ function readBody(req) {
     let size = 0
     req.on("data", (chunk) => {
       size += chunk.length
-      if (size > 200_000) {
+      if (size > 2_000_000) {
         reject(new Error("too large"))
         req.destroy()
         return
@@ -132,7 +152,10 @@ export function crmApiPlugin() {
     name: "crm-api",
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
-        const url = new URL(req.url || "/", "http://localhost")
+        // Use Host so OAuth redirect_uri is http://localhost:5173/... (not http://localhost/...).
+        const host = String(req.headers.host || "localhost:5173").split(",")[0].trim()
+        const proto = String(req.headers["x-forwarded-proto"] || "http").split(",")[0].trim()
+        const url = new URL(req.url || "/", `${proto}://${host}`)
         const pathname = url.pathname.replace(/\/$/, "") || "/"
         if (!pathname.startsWith("/api/crm")) return next()
 
@@ -245,7 +268,14 @@ export function crmApiPlugin() {
             pathname === "/api/crm/boost-pr" ||
             pathname === "/api/crm/campaigns" ||
             pathname === "/api/crm/design-print" ||
-            pathname === "/api/crm/creators"
+            pathname === "/api/crm/creators" ||
+            pathname === "/api/crm/workspace-profile" ||
+            pathname === "/api/crm/briefing" ||
+            pathname === "/api/crm/ask" ||
+            pathname === "/api/crm/plans" ||
+            pathname === "/api/crm/sequences" ||
+            pathname === "/api/crm/oauth-google" ||
+            pathname === "/api/crm/google-oauth-callback"
           ) {
             const handler =
               pathname === "/api/crm/auth"
@@ -262,7 +292,21 @@ export function crmApiPlugin() {
                           ? campaignsOnRequest
                           : pathname === "/api/crm/design-print"
                             ? designPrintOnRequest
-                            : creatorsOnRequest
+                            : pathname === "/api/crm/workspace-profile"
+                              ? workspaceProfileOnRequest
+                              : pathname === "/api/crm/briefing"
+                                ? briefingOnRequest
+                                : pathname === "/api/crm/ask"
+                                  ? askOnRequest
+                                  : pathname === "/api/crm/plans"
+                                    ? plansOnRequest
+                                    : pathname === "/api/crm/sequences"
+                                      ? sequencesOnRequest
+                                      : pathname === "/api/crm/oauth-google"
+                                        ? oauthGoogleOnRequest
+                                        : pathname === "/api/crm/google-oauth-callback"
+                                          ? googleOauthCallbackOnRequest
+                                          : creatorsOnRequest
             const response = await handler({
               request: new Request(url.toString(), {
                 method: req.method,
@@ -275,8 +319,18 @@ export function crmApiPlugin() {
             })
             const text = await response.text()
             res.statusCode = response.status
-            res.setHeader("content-type", "application/json; charset=utf-8")
-            res.setHeader("cache-control", "no-store")
+            // Forward handler headers (OAuth callback needs Location + text/html, not forced JSON).
+            const contentType = response.headers.get("content-type")
+            res.setHeader(
+              "content-type",
+              contentType || "application/json; charset=utf-8",
+            )
+            const location = response.headers.get("location")
+            if (location) res.setHeader("location", location)
+            res.setHeader(
+              "cache-control",
+              response.headers.get("cache-control") || "no-store",
+            )
             return res.end(text)
           }
 
@@ -287,13 +341,20 @@ export function crmApiPlugin() {
               const workspaces = await listWorkspacesForUser(sql, user, env)
               return send(res, 200, {
                 ok: true,
-                workspaces: workspaces.map((w) => ({
-                  id: w.slug,
-                  name: w.name,
-                  slug: w.slug,
-                  role: w.role,
-                  createdAt: w.created_at,
-                })),
+                workspaces: workspaces.map((w) => {
+                  const branding =
+                    w.branding_json && typeof w.branding_json === "object" ? w.branding_json : {}
+                  return {
+                    id: w.slug,
+                    name: w.name,
+                    slug: w.slug,
+                    role: w.role,
+                    timezone: w.timezone || "Asia/Kolkata",
+                    logoUrl: typeof branding.logoUrl === "string" ? branding.logoUrl : "",
+                    websiteUrl: typeof branding.website === "string" ? branding.website : "",
+                    createdAt: w.created_at,
+                  }
+                }),
               })
             }
             if (req.method === "POST") {
@@ -346,7 +407,7 @@ export function crmApiPlugin() {
               }
               if (action === "schema") {
                 if (!provider) return send(res, 400, { ok: false, error: "provider is required" })
-                const schema = getIntegrationConnectSchema(provider)
+                const schema = getIntegrationConnectSchema(provider, env)
                 if (!schema) return send(res, 404, { ok: false, error: "No connect schema for provider" })
                 return send(res, 200, { ok: true, schema })
               }
@@ -468,15 +529,100 @@ export function crmApiPlugin() {
             return send(res, 202, { ok: true, queued: true, eventId: event.id, result })
           }
 
-          if (pathname === "/api/crm/leads" && req.method === "GET") {
-            const data = await listLeads(env, slug, url.searchParams.get("limit") || "50")
-            return send(res, 200, { ok: true, ...data })
+          if (pathname === "/api/crm/leads") {
+            const leadId = url.searchParams.get("id")
+            if (req.method === "GET") {
+              if (leadId) {
+                const data = await getLead(env, leadId, slug)
+                return send(res, 200, { ok: true, ...data })
+              }
+              const data = await listLeads(env, slug, url.searchParams.get("limit") || "200")
+              return send(res, 200, { ok: true, ...data })
+            }
+            if (req.method === "POST") {
+              const payload = JSON.parse((await readBody(req)) || "{}")
+              const action = url.searchParams.get("action") || ""
+              if (action === "bulk" || Array.isArray(payload.leads)) {
+                const data = await bulkCreateLeads(env, payload, slug)
+                return send(res, 201, { ok: true, ...data })
+              }
+              const data = await createLead(env, payload, slug)
+              return send(res, 201, { ok: true, ...data })
+            }
+            if (req.method === "PATCH" || req.method === "PUT") {
+              const payload = JSON.parse((await readBody(req)) || "{}")
+              const data = await updateLead(env, leadId || payload.id, payload, slug)
+              return send(res, 200, { ok: true, ...data })
+            }
+            if (req.method === "DELETE") {
+              const data = await deleteLead(env, leadId, slug)
+              return send(res, 200, { ok: true, ...data })
+            }
+            return send(res, 405, { ok: false, error: "Use GET, POST, PATCH, or DELETE" })
           }
 
-          if (pathname === "/api/crm/leads" && req.method === "POST") {
-            const payload = JSON.parse((await readBody(req)) || "{}")
-            const data = await createLead(env, payload, slug)
-            return send(res, 201, { ok: true, ...data })
+          if (pathname === "/api/crm/streams") {
+            if (req.method === "GET") {
+              const data = await listStreams(env, slug)
+              return send(res, 200, { ok: true, ...data })
+            }
+            if (req.method === "POST") {
+              const payload = JSON.parse((await readBody(req)) || "{}")
+              const data = await createStream(env, payload, slug)
+              return send(res, 201, { ok: true, ...data })
+            }
+            if (req.method === "PATCH" || req.method === "PUT") {
+              const payload = JSON.parse((await readBody(req)) || "{}")
+              const id = url.searchParams.get("id") || payload.id
+              const data = await updateStream(env, id, payload, slug)
+              return send(res, 200, { ok: true, ...data })
+            }
+            if (req.method === "DELETE") {
+              const id = url.searchParams.get("id")
+              const data = await deleteStream(env, id, slug)
+              return send(res, 200, { ok: true, ...data })
+            }
+            return send(res, 405, { ok: false, error: "Use GET, POST, PATCH, or DELETE" })
+          }
+
+          if (pathname === "/api/crm/notes") {
+            const action = url.searchParams.get("action") || ""
+            const noteId = url.searchParams.get("id")
+            if (req.method === "GET") {
+              const data = await getNotepad(env, slug)
+              return send(res, 200, { ok: true, ...data })
+            }
+            if (req.method === "POST") {
+              const payload = JSON.parse((await readBody(req)) || "{}")
+              if (action === "settings") {
+                const data = await updateNotepadSettings(env, payload, slug)
+                return send(res, 200, { ok: true, ...data })
+              }
+              if (action === "scratch") {
+                const data = await saveScratch(env, payload, slug)
+                return send(res, 200, { ok: true, ...data })
+              }
+              const data = await createNote(env, payload, slug)
+              return send(res, 201, { ok: true, ...data })
+            }
+            if (req.method === "PATCH" || req.method === "PUT") {
+              const payload = JSON.parse((await readBody(req)) || "{}")
+              if (action === "settings") {
+                const data = await updateNotepadSettings(env, payload, slug)
+                return send(res, 200, { ok: true, ...data })
+              }
+              if (action === "scratch") {
+                const data = await saveScratch(env, payload, slug)
+                return send(res, 200, { ok: true, ...data })
+              }
+              const data = await updateNote(env, noteId || payload.id, payload, slug)
+              return send(res, 200, { ok: true, ...data })
+            }
+            if (req.method === "DELETE") {
+              const data = await deleteNote(env, noteId, slug)
+              return send(res, 200, { ok: true, ...data })
+            }
+            return send(res, 405, { ok: false, error: "Use GET, POST, PATCH, or DELETE" })
           }
 
           if (pathname === "/api/crm/jobs" && req.method === "GET") {
@@ -492,37 +638,6 @@ export function crmApiPlugin() {
           if (pathname === "/api/crm/activity" && req.method === "GET") {
             const data = await listActivities(env, slug, url.searchParams.get("limit") || "30")
             return send(res, 200, { ok: true, ...data })
-          }
-
-          if (pathname === "/api/crm/sequences") {
-            const sequenceId = url.searchParams.get("id")
-            const action = url.searchParams.get("action") || ""
-
-            if (req.method === "GET") {
-              if (sequenceId) {
-                const data = await getSequenceDetail(env, sequenceId, slug)
-                return send(res, 200, { ok: true, ...data })
-              }
-              const data = await listSequences(env, slug)
-              return send(res, 200, { ok: true, ...data })
-            }
-
-            if (req.method === "POST" || req.method === "PUT" || req.method === "PATCH") {
-              if (!sequenceId) return send(res, 400, { ok: false, error: "id query param is required" })
-              const payload = JSON.parse((await readBody(req)) || "{}")
-              if (action === "default") {
-                const data = await setDefaultSequence(env, sequenceId, slug)
-                return send(res, 200, { ok: true, ...data })
-              }
-              if (action === "reset") {
-                const data = await resetSequenceToTemplate(env, sequenceId, slug)
-                return send(res, 200, { ok: true, ...data })
-              }
-              const data = await updateSequenceSteps(env, sequenceId, payload, slug)
-              return send(res, 200, { ok: true, ...data })
-            }
-
-            return send(res, 405, { ok: false, error: "Use GET or POST" })
           }
 
           if (pathname === "/api/crm/cron") {

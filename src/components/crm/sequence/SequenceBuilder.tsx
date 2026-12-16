@@ -15,7 +15,7 @@ import {
   type OnSelectionChangeParams,
 } from "@xyflow/react"
 import "@xyflow/react/dist/style.css"
-import { ChevronDown, FlaskConical, ListTree, Plus, Save, SlidersHorizontal } from "lucide-react"
+import { Check, ChevronDown, FlaskConical, ListTree, Plus, Save, SlidersHorizontal, Star } from "lucide-react"
 import { cn } from "../../../lib/cn"
 import {
   NODE_CATALOG,
@@ -27,7 +27,7 @@ import {
   type SequenceRules,
 } from "../../../lib/sequence-graph"
 import { sequenceEdgeTypes } from "./SequenceEdge"
-import { SequenceInspector } from "./SequenceInspector"
+import { SequenceInspector, type SequenceStreamOption } from "./SequenceInspector"
 import { sequenceNodeTypes } from "./SequenceFlowNodes"
 
 export type PlaybookOption = {
@@ -53,6 +53,7 @@ type Props = {
   onDuplicatePlaybook?: () => void
   onDeletePlaybook?: () => void
   onSetDefaultPlaybook?: () => void
+  streams?: SequenceStreamOption[]
 }
 
 function delayFromWait(node: Node | undefined): string | undefined {
@@ -106,6 +107,7 @@ function BuilderInner({
   onDuplicatePlaybook,
   onDeletePlaybook,
   onSetDefaultPlaybook,
+  streams = [],
 }: Props) {
   const [nodes, setNodes, onNodesChange] = useNodesState(toFlowNodes(graph))
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([])
@@ -401,18 +403,6 @@ function BuilderInner({
                   <Plus className="size-3.5" />
                   New playbook
                 </button>
-                {onSetDefaultPlaybook ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onSetDefaultPlaybook()
-                      setPlaybookOpen(false)
-                    }}
-                    className="w-full rounded-xl px-2.5 py-1.5 text-left text-[11px] text-[color:var(--app-muted)] hover:bg-[var(--app-hover)]"
-                  >
-                    Make default
-                  </button>
-                ) : null}
                 {onDuplicatePlaybook ? (
                   <button
                     type="button"
@@ -443,6 +433,24 @@ function BuilderInner({
         </div>
 
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
+          {onSetDefaultPlaybook ? (
+            selectedPlaybook?.is_default ? (
+              <span className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 text-[12px] font-medium text-emerald-700">
+                <Check className="size-3.5" />
+                Workspace default
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onSetDefaultPlaybook()}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-input)] px-3 text-[12px] font-medium text-[var(--app-ink)] hover:border-[#f04420]/40"
+                title="New leads use this sequence until they get their own plan"
+              >
+                <Star className="size-3.5" />
+                Make default sequence
+              </button>
+            )
+          ) : null}
           <div className="relative" ref={addRef}>
             <button
               type="button"
@@ -571,6 +579,7 @@ function BuilderInner({
               node={panel === "node" ? selected : null}
               rules={graph.rules}
               mode={panel === "rules" ? "rules" : "node"}
+              streams={streams}
               onClose={closePanel}
               onChangeNode={patchNode}
               onChangeConfig={patchConfig}

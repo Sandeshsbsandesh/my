@@ -1,3 +1,4 @@
+import { useMemo, useState } from "react"
 import { Copy, Trash2, X } from "lucide-react"
 import { cn } from "../../../lib/cn"
 import {
@@ -7,6 +8,12 @@ import {
   type SequenceNodeType,
   type SequenceRules,
 } from "../../../lib/sequence-graph"
+
+export type SequenceStreamOption = {
+  id: string
+  name: string
+  is_active?: boolean
+}
 
 const TITLE_TONE: Partial<Record<SequenceNodeType, string>> = {
   trigger: "text-emerald-600",
@@ -25,6 +32,7 @@ type Props = {
   node: { id: string; data: SequenceNodeData } | null
   rules: SequenceRules
   mode: "node" | "rules"
+  streams?: SequenceStreamOption[]
   onClose: () => void
   onChangeNode: (id: string, patch: Partial<SequenceNodeData>) => void
   onChangeConfig: (id: string, key: string, value: unknown) => void
@@ -40,6 +48,7 @@ export function SequenceInspector({
   node,
   rules,
   mode,
+  streams = [],
   onClose,
   onChangeNode,
   onChangeConfig,
@@ -47,8 +56,23 @@ export function SequenceInspector({
   onDuplicate,
   onDelete,
 }: Props) {
-  const draftSubject = String(node?.data.config.subject || "")
-  const draftBody = String(node?.data.config.body || "")
+  const [streamTab, setStreamTab] = useState<string>("default")
+  const activeStreams = useMemo(
+    () => streams.filter((s) => s.is_active !== false),
+    [streams],
+  )
+  const variants =
+    node?.data.config.streamVariants && typeof node.data.config.streamVariants === "object"
+      ? (node.data.config.streamVariants as Record<string, { subject?: string; body?: string }>)
+      : {}
+  const draftSubject =
+    streamTab !== "default" && variants[streamTab]
+      ? String(variants[streamTab].subject ?? node?.data.config.subject ?? "")
+      : String(node?.data.config.subject || "")
+  const draftBody =
+    streamTab !== "default" && variants[streamTab]
+      ? String(variants[streamTab].body ?? node?.data.config.body ?? "")
+      : String(node?.data.config.body || "")
   const previewVars = {
     name: "Alex",
     org: "Acme Org",
@@ -56,6 +80,23 @@ export function SequenceInspector({
     last_reply: "",
     stage: "new_lead",
     source: "manual",
+    stream: activeStreams.find((s) => s.id === streamTab)?.name || "All streams",
+  }
+
+  function patchEmailContent(key: "subject" | "body", value: string) {
+    if (!node) return
+    if (streamTab === "default") {
+      onChangeConfig(node.id, key, value)
+      return
+    }
+    const nextVariants = {
+      ...variants,
+      [streamTab]: {
+        subject: key === "subject" ? value : String(variants[streamTab]?.subject ?? node.data.config.subject ?? ""),
+        body: key === "body" ? value : String(variants[streamTab]?.body ?? node.data.config.body ?? ""),
+      },
+    }
+    onChangeConfig(node.id, "streamVariants", nextVariants)
   }
 
   const typeLabel = node ? node.data.type.replace("_", " ") : ""
@@ -213,12 +254,19 @@ export function SequenceInspector({
               onChange={(k, v) => onChangeConfig(node.id, k, v)}
               onLabelChange={(label) => onChangeNode(node.id, { label })}
               label={node.data.label}
+              streams={activeStreams}
+              streamTab={streamTab}
+              onStreamTabChange={setStreamTab}
+              emailSubject={draftSubject}
+              emailBody={draftBody}
+              onEmailSubjectChange={(v) => patchEmailContent("subject", v)}
+              onEmailBodyChange={(v) => patchEmailContent("body", v)}
             />
 
             {(node.data.type === "email" || node.data.type === "whatsapp" || node.data.type === "ai_step") && (
               <div className="rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-input)] p-3">
                 <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[color:var(--app-faint)]">
-                  Preview
+                  Preview{streamTab !== "default" ? ` · ${previewVars.stream}` : " · default"}
                 </p>
                 {draftSubject ? (
                   <p className="mt-2 text-[13px] font-medium">{renderTemplate(draftSubject, previewVars)}</p>
@@ -227,13 +275,16 @@ export function SequenceInspector({
                   {renderTemplate(draftBody || String(node.data.config.prompt || ""), previewVars)}
                 </pre>
                 <div className="mt-3 flex flex-wrap gap-1">
-                  {SEQUENCE_VARIABLES.map((v) => (
+                  {[...SEQUENCE_VARIABLES, "{{stream}}"].map((v) => (
                     <button
                       key={v}
                       type="button"
                       className="rounded-full bg-[var(--app-soft-2)] px-2 py-0.5 text-[10px] text-[color:var(--app-muted)] hover:text-[var(--app-ink)]"
                       onClick={() =>
-                        onChangeConfig(node.id, "body", `${draftBody || String(node.data.config.prompt || "")}${v}`)
+                        patchEmailContent(
+                          "body",
+                          `${draftBody || String(node.data.config.prompt || "")}${v}`,
+                        )
                       }
                     >
                       {v}
@@ -278,12 +329,26 @@ function ConfigFields({
   onChange,
   onLabelChange,
   label,
+  streams = [],
+  streamTab = "default",
+  onStreamTabChange,
+  emailSubject,
+  emailBody,
+  onEmailSubjectChange,
+  onEmailBodyChange,
 }: {
   type: SequenceNodeType
   config: Record<string, unknown>
   onChange: (key: string, value: unknown) => void
   onLabelChange: (label: string) => void
   label: string
+  streams?: SequenceStreamOption[]
+  streamTab?: string
+  onStreamTabChange?: (id: string) => void
+  emailSubject?: string
+  emailBody?: string
+  onEmailSubjectChange?: (value: string) => void
+  onEmailBodyChange?: (value: string) => void
 }) {
   if (type === "trigger") {
     return (
@@ -322,23 +387,81 @@ function ConfigFields({
     )
   }
   if (type === "email") {
+    const subjectValue = emailSubject != null ? emailSubject : String(config.subject || "")
+    const bodyValue = emailBody != null ? emailBody : String(config.body || "")
+    const variants =
+      config.streamVariants && typeof config.streamVariants === "object"
+        ? (config.streamVariants as Record<string, unknown>)
+        : {}
     return (
       <>
         <label className="block text-[12px] font-medium text-[color:var(--app-muted)]">
           Title
           <input className={field} value={label} onChange={(e) => onLabelChange(e.target.value)} />
         </label>
+        <div>
+          <p className="text-[12px] font-medium text-[color:var(--app-muted)]">Stream content</p>
+          <p className="mt-0.5 text-[11px] text-[color:var(--app-faint)]">
+            Default applies to All streams. Override copy per workspace stream when the pitch changes.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-1">
+            <button
+              type="button"
+              onClick={() => onStreamTabChange?.("default")}
+              className={cn(
+                "h-7 rounded-lg px-2.5 text-[11px] font-medium",
+                streamTab === "default"
+                  ? "bg-[#f04420] text-white"
+                  : "border border-[color:var(--app-border)] bg-[var(--app-soft)]",
+              )}
+            >
+              Default
+            </button>
+            {streams.map((stream) => (
+              <button
+                key={stream.id}
+                type="button"
+                onClick={() => onStreamTabChange?.(stream.id)}
+                title={stream.name}
+                className={cn(
+                  "h-7 max-w-[9rem] truncate rounded-lg px-2.5 text-[11px] font-medium",
+                  streamTab === stream.id
+                    ? "bg-[#f04420] text-white"
+                    : "border border-[color:var(--app-border)] bg-[var(--app-soft)]",
+                  variants[stream.id] ? "ring-1 ring-emerald-500/40" : "",
+                )}
+              >
+                {stream.name}
+              </button>
+            ))}
+          </div>
+          {!streams.length ? (
+            <p className="mt-2 text-[11px] text-[color:var(--app-muted)]">
+              No streams yet — add them under Desk → Streams to write stream-specific emails.
+            </p>
+          ) : null}
+        </div>
         <label className="block text-[12px] font-medium text-[color:var(--app-muted)]">
-          Subject
-          <input className={field} value={String(config.subject || "")} onChange={(e) => onChange("subject", e.target.value)} />
+          Subject{streamTab !== "default" ? " (stream)" : ""}
+          <input
+            className={field}
+            value={subjectValue}
+            onChange={(e) =>
+              onEmailSubjectChange ? onEmailSubjectChange(e.target.value) : onChange("subject", e.target.value)
+            }
+            placeholder={streamTab === "default" ? "Default subject" : "Stream-specific subject"}
+          />
         </label>
         <label className="block text-[12px] font-medium text-[color:var(--app-muted)]">
-          Draft
+          Draft{streamTab !== "default" ? " (stream)" : ""}
           <textarea
             rows={7}
             className={field}
-            value={String(config.body || "")}
-            onChange={(e) => onChange("body", e.target.value)}
+            value={bodyValue}
+            onChange={(e) =>
+              onEmailBodyChange ? onEmailBodyChange(e.target.value) : onChange("body", e.target.value)
+            }
+            placeholder="Use {{stream}} for the stream name"
           />
         </label>
         <Toggle label="Needs approval" checked={Boolean(config.approval)} onChange={(v) => onChange("approval", v)} />

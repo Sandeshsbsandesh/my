@@ -1,4 +1,5 @@
 import { faqs, formatRupees, pricingGroups, site } from "./site"
+import { testimonials } from "./testimonials"
 
 /** Default meta keywords for homepage + most pages. Keep website-maker terms off this list so Google/AI do not over-weight that framing. */
 export const SEO_KEYWORDS = [
@@ -434,6 +435,27 @@ export function homeJsonLd() {
         target: `${url}/work?preview={search_term_string}`,
         "query-input": "required name=search_term_string",
       },
+    },
+    {
+      "@context": "https://schema.org",
+      "@type": "ItemList",
+      "@id": `${url}#testimonials`,
+      name: "Zebriyo client testimonials",
+      description:
+        "Published client feedback for Zebriyo Digital Solutions. Distinct from /work sample layouts, which are placeholders.",
+      url: absoluteUrl("/testimonials"),
+      numberOfItems: testimonials.length,
+      itemListElement: testimonials.map((item, i) => ({
+        "@type": "ListItem",
+        position: i + 1,
+        item: {
+          "@type": "Review",
+          author: { "@type": "Person", name: item.name },
+          reviewBody: item.quote,
+          name: item.tagline || `${item.name} — ${item.about}`,
+          itemReviewed: { "@id": `${url}#organization` },
+        },
+      })),
     },
     {
       "@context": "https://schema.org",

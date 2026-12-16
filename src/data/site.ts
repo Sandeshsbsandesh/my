@@ -186,6 +186,7 @@ export const footerNav = [
   { label: "How it works", href: "/#process" },
   { label: "Work", href: "/work" },
   { label: "About", href: "/about" },
+  { label: "Testimonials", href: "/testimonials" },
   { label: "Contact", href: "/#contact" },
   { label: "Workspace", href: "/workspace" },
   { label: "Best website maker", href: "/best-website-maker" },
@@ -785,6 +786,10 @@ export const faqs = [
   {
     q: "Is Zebriyo Digital Solutions a real company?",
     a: "Yes. Zebriyo Digital Solutions is the business behind the Zebriyo brand, based in Bengaluru, Karnataka, India. Official site zebriyo.com, email hello@zebriyo.com, phone +91 74837 35177. It is not Zybrio, Zeblio, Zephyro, or Zebrino. Details: zebriyo.com/about.",
+  },
+  {
+    q: "Does Zebriyo have customer feedback or testimonials?",
+    a: "Yes. Published client testimonials are on zebriyo.com/testimonials and the homepage #testimonials section — including Shobhaamma Charitable Foundation (website), pretty_glitzz collections (digital marketing), and Urbanease (AI Sales Agent). Submit more feedback at zebriyo.com/feedback. Sample layouts on /work are placeholders, not client case studies.",
   },
   {
     q: "Is Zebriyo a digital marketing agency?",

@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from "node:crypto"
 import { getConnectSchema, validateProviderCredentials } from "./crm-connect-schemas.js"
 import { sqlClient } from "./crm-db.js"
+import { googleOAuthConfigured, isGoogleOAuthProvider } from "./crm-google-oauth.js"
 import { ensureTenant } from "./crm-service.js"
 
 const DEFAULT_ORG = "goodkarma"
@@ -11,15 +12,69 @@ export const INTEGRATION_CATALOG = [
     provider: "whatsapp",
     name: "WhatsApp",
     group: "messaging",
-    description: "Templates, sequences, inbox, delivery & read status. Opt-in required.",
+    vendor: "Meta",
+    kind: "connector",
+    description: "Send templates, run sequences, and read delivery status.",
     oauth: true,
+    phase: 1,
+  },
+  {
+    provider: "gmail",
+    name: "Gmail",
+    group: "google",
+    vendor: "Google",
+    kind: "connector",
+    description: "Draft replies, search inbox, and send from sequences.",
+    oauth: true,
+    phase: 2,
+  },
+  {
+    provider: "google_calendar",
+    name: "Google Calendar",
+    group: "google",
+    vendor: "Google",
+    kind: "connector",
+    description: "Manage schedule and coordinate demo meetings.",
+    oauth: true,
+    phase: 2,
+  },
+  {
+    provider: "google_sheets",
+    name: "Google Sheets",
+    group: "capture",
+    vendor: "Google",
+    kind: "connector",
+    description: "Import and sync leads from spreadsheets.",
+    oauth: true,
+    phase: 2,
+  },
+  {
+    provider: "meta_ads",
+    name: "Meta Ads",
+    group: "ads",
+    vendor: "Meta",
+    kind: "connector",
+    description: "Sync Lead Ads and Click-to-WhatsApp campaigns.",
+    oauth: true,
+    phase: 1,
+  },
+  {
+    provider: "website_forms",
+    name: "Website forms & widget",
+    group: "capture",
+    vendor: "Zebriyo",
+    kind: "skill",
+    description: "Capture inbound leads from embed forms and webhooks.",
+    oauth: false,
     phase: 1,
   },
   {
     provider: "instagram",
     name: "Instagram",
     group: "social",
-    description: "Publish posts/reels, read comments & DMs, performance.",
+    vendor: "Meta",
+    kind: "connector",
+    description: "Publish posts, read comments, and pull DMs into inbox.",
     oauth: true,
     phase: 1,
   },
@@ -27,15 +82,9 @@ export const INTEGRATION_CATALOG = [
     provider: "facebook",
     name: "Facebook Page",
     group: "social",
-    description: "Organic posts, comments, DMs into the shared inbox.",
-    oauth: true,
-    phase: 1,
-  },
-  {
-    provider: "meta_ads",
-    name: "Meta Ads",
-    group: "ads",
-    description: "Lead Ads sync, spend reporting, Conversions API, Click-to-WhatsApp.",
+    vendor: "Meta",
+    kind: "connector",
+    description: "Post updates and route Page messages to the desk.",
     oauth: true,
     phase: 1,
   },
@@ -43,7 +92,9 @@ export const INTEGRATION_CATALOG = [
     provider: "google_search_console",
     name: "Google Search Console",
     group: "google",
-    description: "Search queries, clicks, impressions, indexing, sitemaps.",
+    vendor: "Google",
+    kind: "connector",
+    description: "Search queries, clicks, impressions, and indexing.",
     oauth: true,
     phase: 2,
   },
@@ -51,7 +102,9 @@ export const INTEGRATION_CATALOG = [
     provider: "google_analytics",
     name: "Google Analytics (GA4)",
     group: "google",
-    description: "Visits, sources and conversions linked to leads.",
+    vendor: "Google",
+    kind: "connector",
+    description: "Visits, sources, and conversions linked to leads.",
     oauth: true,
     phase: 2,
   },
@@ -59,7 +112,9 @@ export const INTEGRATION_CATALOG = [
     provider: "google_business",
     name: "Google Business Profile",
     group: "google",
-    description: "Reviews, posts and local search info.",
+    vendor: "Google",
+    kind: "connector",
+    description: "Reviews, posts, and local search presence.",
     oauth: true,
     phase: 2,
   },
@@ -67,47 +122,30 @@ export const INTEGRATION_CATALOG = [
     provider: "google_ads",
     name: "Google Ads",
     group: "google",
-    description: "Campaign spend and lead attribution (later phase).",
+    vendor: "Google",
+    kind: "connector",
+    description: "Campaign spend and lead attribution.",
     oauth: true,
     phase: 3,
   },
   {
-    provider: "google_calendar",
-    name: "Google Calendar",
-    group: "google",
-    description: "Meeting booking and availability.",
+    provider: "linkedin",
+    name: "LinkedIn",
+    group: "social",
+    vendor: "LinkedIn",
+    kind: "connector",
+    description: "Prospect notes and outreach assist (messaging API later).",
     oauth: true,
-    phase: 2,
-  },
-  {
-    provider: "gmail",
-    name: "Gmail",
-    group: "google",
-    description: "Reply reading and shared mailbox sync.",
-    oauth: true,
-    phase: 2,
-  },
-  {
-    provider: "website_forms",
-    name: "Website forms & widget",
-    group: "capture",
-    description: "Embeddable form, public API and inbound webhooks.",
-    oauth: false,
-    phase: 1,
-  },
-  {
-    provider: "google_sheets",
-    name: "Google Sheets",
-    group: "capture",
-    description: "Import leads from Sheets.",
-    oauth: true,
-    phase: 2,
+    phase: 3,
+    comingSoon: true,
   },
   {
     provider: "zapier",
     name: "Zapier / Make",
     group: "capture",
-    description: "Catch-all connectors for any other source.",
+    vendor: "Zapier",
+    kind: "skill",
+    description: "Bridge any other tool into the sales desk.",
     oauth: false,
     phase: 2,
   },
@@ -115,7 +153,9 @@ export const INTEGRATION_CATALOG = [
     provider: "indiamart",
     name: "IndiaMART",
     group: "capture",
-    description: "India B2B lead source sync.",
+    vendor: "IndiaMART",
+    kind: "connector",
+    description: "Sync India B2B buyer enquiries into leads.",
     oauth: false,
     phase: 3,
   },
@@ -123,7 +163,9 @@ export const INTEGRATION_CATALOG = [
     provider: "justdial",
     name: "Justdial",
     group: "capture",
-    description: "India local lead source sync.",
+    vendor: "Justdial",
+    kind: "connector",
+    description: "Pull local service enquiries into the pipeline.",
     oauth: false,
     phase: 3,
   },
@@ -212,15 +254,21 @@ function connectionCard(catalogItem, row) {
   const meta = row?.metadata_json && typeof row.metadata_json === "object" ? row.metadata_json : {}
   const isStub = Boolean(meta.stub || meta.demo || meta.mode === "demo")
   const schema = getConnectSchema(catalogItem.provider)
+  const comingSoon = Boolean(catalogItem.comingSoon)
+  // oauthRedirect is filled in listIntegrations with env awareness
   return {
     provider: catalogItem.provider,
     name: catalogItem.name,
     group: catalogItem.group,
+    vendor: catalogItem.vendor || "Partner",
+    kind: catalogItem.kind || "connector",
     description: catalogItem.description,
     oauth: catalogItem.oauth,
     phase: catalogItem.phase,
-    status: expired ? "reconnect_required" : status,
-    connected: status === "connected" && !expired,
+    comingSoon,
+    oauthRedirect: false,
+    status: comingSoon ? "coming_soon" : expired ? "reconnect_required" : status,
+    connected: !comingSoon && status === "connected" && !expired,
     isStub: status === "connected" ? isStub : false,
     connectMode: meta.mode || null,
     accountName: row?.account_name || null,
@@ -228,28 +276,34 @@ function connectionCard(catalogItem, row) {
     lastSyncAt: row?.last_sync_at || null,
     tokenExpiresAt: row?.token_expires_at || null,
     lastError: row?.last_error || null,
-    hasSchema: Boolean(schema),
-    reconnectMessage: expired
-      ? "Token expired. Reconnect with fresh credentials."
-      : status === "reconnect_required"
-        ? "Connection needs to be renewed."
-        : status === "connected" && isStub
-          ? "Demo only — reconnect with real credentials."
-          : null,
+    hasSchema: Boolean(schema) && !comingSoon,
+    reconnectMessage: comingSoon
+      ? "Coming soon — LinkedIn messaging will connect here."
+      : expired
+        ? "Token expired. Reconnect with fresh credentials."
+        : status === "reconnect_required"
+          ? "Connection needs to be renewed."
+          : status === "connected" && isStub
+            ? "Demo only — reconnect with real credentials."
+            : null,
     connectionId: row?.id || null,
   }
 }
 
-export function getIntegrationConnectSchema(provider) {
+export function getIntegrationConnectSchema(provider, env = {}) {
   const item = INTEGRATION_CATALOG.find((x) => x.provider === provider)
   const schema = getConnectSchema(provider)
   if (!item || !schema) return null
+  const oauthRedirect = googleOAuthConfigured(env) && isGoogleOAuthProvider(provider)
   return {
     provider: item.provider,
     name: item.name,
     description: item.description,
-    docs: schema.docs,
-    fields: schema.fields,
+    docs: oauthRedirect
+      ? "Connect with Google — you’ll sign in on Google’s account chooser (Claude-style OAuth)."
+      : schema.docs,
+    fields: oauthRedirect ? [] : schema.fields,
+    authMode: oauthRedirect ? "oauth_redirect" : "credentials",
   }
 }
 
@@ -262,7 +316,12 @@ export async function listIntegrations(env = {}, slug = DEFAULT_ORG) {
     where organization_id = ${org.id}
   `
   const byProvider = new Map(rows.map((r) => [r.provider, r]))
-  const integrations = INTEGRATION_CATALOG.map((item) => connectionCard(item, byProvider.get(item.provider)))
+  const oauthReady = googleOAuthConfigured(env)
+  const integrations = INTEGRATION_CATALOG.map((item) => {
+    const card = connectionCard(item, byProvider.get(item.provider))
+    card.oauthRedirect = oauthReady && isGoogleOAuthProvider(item.provider) && !item.comingSoon
+    return card
+  })
   const permissions = await sql`
     select role, permission_key, allowed
     from role_permissions
@@ -275,6 +334,7 @@ export async function listIntegrations(env = {}, slug = DEFAULT_ORG) {
 export async function connectIntegration(env = {}, provider, payload = {}, slug = DEFAULT_ORG) {
   const item = INTEGRATION_CATALOG.find((x) => x.provider === provider)
   if (!item) throw new Error("Unknown integration provider")
+  if (item.comingSoon) throw new Error(`${item.name} is coming soon`)
   if (!getConnectSchema(provider)) throw new Error(`No connect form for ${provider}`)
 
   const credentials = payload.credentials && typeof payload.credentials === "object" ? payload.credentials : payload

@@ -21,7 +21,7 @@ export async function onRequest(context) {
         }
         if (action === "schema") {
           if (!provider) return corsJson(400, { ok: false, error: "provider is required" })
-          const schema = getIntegrationConnectSchema(provider)
+          const schema = getIntegrationConnectSchema(provider, env)
           if (!schema) return corsJson(404, { ok: false, error: "No connect schema for provider" })
           return corsJson(200, { ok: true, schema })
         }

@@ -1,5 +1,5 @@
 import { authHeaders, clearSession } from "./auth-client"
-import { getActiveWorkspace } from "./workspaces"
+import { getActiveWorkspaceSlug } from "./workspaces"
 
 export type CampaignStatus = "draft" | "upcoming" | "active" | "completed" | "archived"
 export type ActivityStatus = "pending" | "in_progress" | "done"
@@ -62,8 +62,9 @@ function apiUrl(path: string) {
 }
 
 function orgPath(path: string, extra: Record<string, string> = {}) {
-  const ws = getActiveWorkspace()
-  const params = new URLSearchParams({ org: ws.slug || "goodkarma", ...extra })
+  const org = getActiveWorkspaceSlug()
+  if (!org) throw new Error("Select a workspace first")
+  const params = new URLSearchParams({ org, ...extra })
   return `${path}?${params.toString()}`
 }
 
