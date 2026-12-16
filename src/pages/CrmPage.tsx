@@ -631,12 +631,6 @@ export function CrmPage() {
       }
     }>
   >([])
-  const [savedPlansChart, setSavedPlansChart] = useState<{
-    total: number
-    byStatus: Record<string, number>
-    byChannel: Record<string, number>
-    stepDays: Record<string, number>
-  } | null>(null)
   const [savedPlansLoading, setSavedPlansLoading] = useState(false)
   const [selectedSavedPlanId, setSelectedSavedPlanId] = useState<string | null>(null)
   const [selectedPlanStepIndex, setSelectedPlanStepIndex] = useState(0)
@@ -818,7 +812,6 @@ export function CrmPage() {
       setInboxMessages([])
       setGoogleInsights(null)
       setSavedPlans([])
-      setSavedPlansChart(null)
       setSelectedSavedPlanId(null)
       setNotice("")
       setError("")
@@ -2290,7 +2283,6 @@ export function CrmPage() {
         }
       }>(orgPath("/api/crm/plans"))
       setSavedPlans(data.plans || [])
-      setSavedPlansChart(data.chart || null)
       setSelectedSavedPlanId((prev) => {
         if (prev && (data.plans || []).some((p) => p.id === prev)) return prev
         setSelectedPlanStepIndex(0)
