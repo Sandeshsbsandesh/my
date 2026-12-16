@@ -97,6 +97,11 @@ export function Footer() {
                 </a>
               </li>
             ) : null}
+            <li>
+              <a className="text-ink-soft hover:text-ink" href={site.linkedin} target="_blank" rel="noreferrer">
+                LinkedIn
+              </a>
+            </li>
           </ul>
         </div>
       </div>

@@ -71,6 +71,12 @@ export function AboutPage() {
               {phoneDisplay()}
             </a>
           </li>
+          <li>
+            <span className="text-muted">LinkedIn:</span>{" "}
+            <a className="link-draw text-ink" href={site.linkedin} target="_blank" rel="noreferrer">
+              linkedin.com/company/zebriyo
+            </a>
+          </li>
         </ul>
         <p>We reply by email or WhatsApp. Calls are optional and only when you ask.</p>
         <p className="text-sm text-muted">

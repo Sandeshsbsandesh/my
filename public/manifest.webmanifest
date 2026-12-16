@@ -1,0 +1,25 @@
+{
+  "id": "/workspace",
+  "name": "Zebriyo",
+  "short_name": "Zebriyo",
+  "description": "Zebriyo workspace — websites, AI sales agent, marketing, and custom software.",
+  "start_url": "/workspace",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#12141c",
+  "theme_color": "#12141c",
+  "icons": [
+    {
+      "src": "/favicon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/zebriyo-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

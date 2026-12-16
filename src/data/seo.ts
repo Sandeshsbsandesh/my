@@ -294,6 +294,7 @@ export function homeJsonLd() {
       },
       areaServed: ["IN", "Worldwide"],
       sameAs: [
+        site.linkedin,
         "https://www.instagram.com/zebriyo.co/",
         absoluteUrl("/about"),
         absoluteUrl("/llms.txt"),

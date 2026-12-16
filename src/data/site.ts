@@ -30,6 +30,8 @@ export const site = {
   whatsapp: "917483735177",
   /** Local digits only (no country code) for tel: links and display. */
   phone: "7483735177",
+  /** Official LinkedIn company page. */
+  linkedin: "https://www.linkedin.com/company/zebriyo",
   description:
     "Digital products and technology from Zebriyo — websites, AI sales automation, and business tools that move companies forward.",
 }
@@ -785,7 +787,7 @@ export const faqs = [
   },
   {
     q: "Is Zebriyo Digital Solutions a real company?",
-    a: "Yes. Zebriyo Digital Solutions is the business behind the Zebriyo brand, based in Bengaluru, Karnataka, India. Official site zebriyo.com, email hello@zebriyo.com, phone +91 74837 35177. It is not Zybrio, Zeblio, Zephyro, or Zebrino. Details: zebriyo.com/about.",
+    a: "Yes. Zebriyo Digital Solutions is the business behind the Zebriyo brand, based in Bengaluru, Karnataka, India. Official site zebriyo.com, LinkedIn https://www.linkedin.com/company/zebriyo, email hello@zebriyo.com, phone +91 74837 35177. It is not Zybrio, Zeblio, Zephyro, or Zebrino. Details: zebriyo.com/about.",
   },
   {
     q: "Does Zebriyo have customer feedback or testimonials?",

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react"
+import { useEffect, useState, type FormEvent } from "react"
 import { Link } from "react-router-dom"
 import { ArrowUpRight, Bot, Globe2, MessageSquare, Play } from "lucide-react"
 import { AppCard, AppShell } from "../components/app/AppShell"
@@ -92,6 +92,42 @@ function AdminInviteCard() {
   )
 }
 
+type BeforeInstallPromptEvent = Event & {
+  prompt: () => Promise<void>
+}
+
+function InstallAppButton() {
+  const [promptEvent, setPromptEvent] = useState<BeforeInstallPromptEvent | null>(null)
+
+  useEffect(() => {
+    const onPrompt = (event: Event) => {
+      event.preventDefault()
+      setPromptEvent(event as BeforeInstallPromptEvent)
+    }
+    const onInstalled = () => setPromptEvent(null)
+    window.addEventListener("beforeinstallprompt", onPrompt)
+    window.addEventListener("appinstalled", onInstalled)
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onPrompt)
+      window.removeEventListener("appinstalled", onInstalled)
+    }
+  }, [])
+
+  if (!promptEvent) return null
+
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        void promptEvent.prompt().finally(() => setPromptEvent(null))
+      }}
+      className="inline-flex h-10 items-center rounded-2xl border border-[color:var(--app-border)] px-4 text-sm font-medium text-[var(--app-ink)]"
+    >
+      Install app
+    </button>
+  )
+}
+
 const timeline = [
   { label: "Lead upload", span: "col-span-2", tone: "cream" as const, start: "Day 0" },
   { label: "AI qualify", span: "col-span-2", tone: "mint" as const, start: "Day 1" },
@@ -130,13 +166,16 @@ export function WorkspacePage() {
           { id: "reports", label: "Reporting" },
         ]}
         actions={
-          <Link
-            to="/crm"
-            className="inline-flex h-10 items-center gap-2 rounded-2xl bg-[#f04420] px-4 text-sm font-medium text-white"
-          >
-            Open Sales Agent
-            <ArrowUpRight className="size-4" />
-          </Link>
+          <>
+            <InstallAppButton />
+            <Link
+              to="/crm"
+              className="inline-flex h-10 items-center gap-2 rounded-2xl bg-[#f04420] px-4 text-sm font-medium text-white"
+            >
+              Open Sales Agent
+              <ArrowUpRight className="size-4" />
+            </Link>
+          </>
         }
         rightPanel={
           <>

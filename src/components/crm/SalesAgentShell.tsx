@@ -89,7 +89,6 @@ export function SalesAgentShell({
       compact
       sideRail="icons"
       title="AI Sales Agent"
-      subtitle="Leads → Plans → Sequences → Replies → Pipeline → Analytics"
       sideTitle="Sales"
       sideSections={[
         {

@@ -21,7 +21,6 @@ import {
 } from "lucide-react"
 import { AppLoader } from "../components/app/AppLoader"
 import { CrmPanel, CrmStage } from "../components/crm/CrmChrome"
-import { AgentFlowStrip } from "../components/crm/AgentFlowStrip"
 import { NewSequenceModal } from "../components/crm/sequence/NewSequenceModal"
 import { SequenceBuilder } from "../components/crm/sequence/SequenceBuilder"
 import { PluginsMarketplace } from "../components/crm/PluginsMarketplace"
@@ -2440,6 +2439,45 @@ export function CrmPage() {
     }
   }
 
+  const askAgentForm = (
+    <form onSubmit={onAskAgent} className="space-y-2">
+      <label className="flex items-center gap-2 rounded-xl border border-[color:var(--app-border)] bg-[var(--app-input)] px-3 py-2">
+        <Search className="size-3.5 shrink-0 text-[color:var(--app-faint)]" />
+        <input
+          value={ask}
+          onChange={(e) => setAsk(e.target.value)}
+          placeholder="Ask the agent: which leads haven't replied in 10 days?"
+          disabled={askBusy}
+          className="w-full bg-transparent text-[13px] text-[var(--app-ink)] outline-none placeholder:text-[color:var(--app-faint)] disabled:opacity-60"
+        />
+        <button
+          type="submit"
+          disabled={askBusy || !ask.trim()}
+          className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#f04420] px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-50"
+        >
+          {askBusy ? <LoaderCircle className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
+          {askBusy ? "Asking…" : "Ask"}
+        </button>
+      </label>
+      {askError ? (
+        <p className="rounded-xl border border-[#e8a39a] bg-[#fde8e4] px-3 py-2 text-[12px] text-[#9b2c1f]">
+          {askError}
+        </p>
+      ) : null}
+      {askAnswer ? (
+        <div className="rounded-xl border border-[color:var(--app-border)] bg-[var(--app-soft)] px-3 py-2">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[color:var(--app-faint)]">
+              Agent answer
+            </p>
+            {askMeta ? <p className="text-[10px] text-[color:var(--app-faint)]">{askMeta}</p> : null}
+          </div>
+          <p className="mt-1 text-[13px] leading-relaxed text-[var(--app-ink)]">{askAnswer}</p>
+        </div>
+      ) : null}
+    </form>
+  )
+
   return (
     <div>
       <Seo title="Zebriyo Sales Agent" description="AI sales agent today dashboard" path="/crm" index={false} />
@@ -2451,63 +2489,14 @@ export function CrmPage() {
           sequences: overview?.sequences?.length ?? 0,
           replies: inboxMessages.length,
           pipeline: metrics?.active_followups ?? 0,
+          analytics: metrics?.emails_logged ?? 0,
           plans: savedPlans.length,
           approvals: dueJobs.length,
         }}
         sentToday={metrics?.emails_logged ?? 0}
         sendCap={100}
       >
-        <div className="mb-3 space-y-2.5">
-          <AgentFlowStrip
-            active={nav}
-            onNavigate={setNav}
-            counts={{
-              leads: metrics?.total_leads ?? leads.length,
-              sequences: overview?.sequences?.length ?? 0,
-              replies: inboxMessages.length,
-              pipeline: metrics?.active_followups ?? 0,
-              analytics: metrics?.emails_logged ?? 0,
-              plans: savedPlans.length || undefined,
-            }}
-            compact={nav === "sequences"}
-          />
-          <form onSubmit={onAskAgent} className="space-y-2">
-            <label className="flex items-center gap-2 rounded-2xl bg-[var(--app-input)] px-3.5 py-2.5">
-              <Search className="size-3.5 shrink-0 text-[color:var(--app-faint)]" />
-              <input
-                value={ask}
-                onChange={(e) => setAsk(e.target.value)}
-                placeholder="Ask the agent: which leads haven't replied in 10 days?"
-                disabled={askBusy}
-                className="w-full bg-transparent text-[13px] text-[var(--app-ink)] outline-none placeholder:text-[color:var(--app-faint)] disabled:opacity-60"
-              />
-              <button
-                type="submit"
-                disabled={askBusy || !ask.trim()}
-                className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#f04420] px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-50"
-              >
-                {askBusy ? <LoaderCircle className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
-                {askBusy ? "Asking…" : "Ask"}
-              </button>
-            </label>
-            {askError ? (
-              <p className="rounded-xl border border-[#e8a39a] bg-[#fde8e4] px-3 py-2 text-[12px] text-[#9b2c1f]">
-                {askError}
-              </p>
-            ) : null}
-            {askAnswer ? (
-              <div className="rounded-2xl border border-[color:var(--app-border)] bg-[var(--app-panel)] px-3.5 py-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[color:var(--app-faint)]">
-                    Agent answer
-                  </p>
-                  {askMeta ? <p className="text-[10px] text-[color:var(--app-faint)]">{askMeta}</p> : null}
-                </div>
-                <p className="mt-1 text-[13px] leading-relaxed text-[var(--app-ink)]">{askAnswer}</p>
-              </div>
-            ) : null}
-          </form>
-        </div>
+        {nav !== "today" ? <div className="mb-3">{askAgentForm}</div> : null}
 
         {nav === "today" ? (
           <CrmStage className="space-y-2.5">
@@ -2541,9 +2530,9 @@ export function CrmPage() {
               </div>
             </div>
 
-            <CrmPanel tint="dark" className="px-3.5 py-2.5" delay={0.02}>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <span className="grid size-7 place-items-center rounded-lg bg-[#f04420] text-white">
+            <CrmPanel tint="dark" className="space-y-2.5 px-3.5 py-3" delay={0.02}>
+              <div className="flex flex-wrap items-start gap-2.5">
+                <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-[#f04420] text-white">
                   <Sparkles className="size-3.5" />
                 </span>
                 <div className="min-w-0 flex-1">
@@ -2554,35 +2543,36 @@ export function CrmPage() {
                         {agentBriefingMeta}
                       </span>
                     ) : null}
-                    <span className="ml-2 font-normal text-[color:var(--app-muted)]">
-                      {loading || agentBriefingLoading ? "Loading…" : briefingText}
-                    </span>
+                  </p>
+                  <p className="mt-0.5 text-[12px] leading-snug text-[color:var(--app-muted)]">
+                    {loading || agentBriefingLoading ? "Loading…" : briefingText}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   <button
                     type="button"
                     onClick={() => setNav("approvals")}
-                    className="rounded-md bg-[var(--app-soft-2)] px-2 py-1 text-[11px] hover:bg-white/15"
+                    className="rounded-md bg-[var(--app-soft-2)] px-2 py-1 text-[11px] hover:bg-[var(--app-hover)]"
                   >
                     {dueJobs.length} draft{dueJobs.length === 1 ? "" : "s"}
                   </button>
                   <button
                     type="button"
                     onClick={() => setNav("replies")}
-                    className="rounded-md bg-[var(--app-soft-2)] px-2 py-1 text-[11px] hover:bg-white/15"
+                    className="rounded-md bg-[var(--app-soft-2)] px-2 py-1 text-[11px] hover:bg-[var(--app-hover)]"
                   >
                     Replies
                   </button>
                   <button
                     type="button"
                     onClick={() => setNav("leads")}
-                    className="rounded-md bg-[var(--app-soft-2)] px-2 py-1 text-[11px] hover:bg-white/15"
+                    className="rounded-md bg-[var(--app-soft-2)] px-2 py-1 text-[11px] hover:bg-[var(--app-hover)]"
                   >
                     Leads
                   </button>
                 </div>
               </div>
+              {askAgentForm}
             </CrmPanel>
 
             <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">

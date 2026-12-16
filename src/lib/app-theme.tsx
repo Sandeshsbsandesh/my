@@ -1,15 +1,8 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useState,
-  type ReactNode,
-} from "react"
+import { createContext, useCallback, useContext, useState, type ReactNode } from "react"
 
 export type AppTheme = "light" | "dark"
 
-const STORAGE_KEY = "zebriyo-workspace-theme"
+const STORAGE_KEY = "zebriyo-app-theme"
 
 type AppThemeContextValue = {
   theme: AppTheme
@@ -19,35 +12,40 @@ type AppThemeContextValue = {
 
 const AppThemeContext = createContext<AppThemeContextValue | null>(null)
 
-function readStoredTheme(): AppTheme {
+function readStoredTheme(): AppTheme | null {
   try {
     const value = localStorage.getItem(STORAGE_KEY)
     if (value === "light" || value === "dark") return value
   } catch {
     /* ignore */
   }
-  return "dark"
+  return null
+}
+
+function storeTheme(theme: AppTheme) {
+  try {
+    localStorage.setItem(STORAGE_KEY, theme)
+  } catch {
+    /* ignore */
+  }
 }
 
 export function AppThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<AppTheme>(() =>
-    typeof window === "undefined" ? "dark" : readStoredTheme(),
+  const [theme, setThemeState] = useState<AppTheme>(
+    () => (typeof window === "undefined" ? "light" : readStoredTheme()) ?? "light",
   )
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, theme)
-    } catch {
-      /* ignore */
-    }
-  }, [theme])
 
   const setTheme = useCallback((next: AppTheme) => {
     setThemeState(next)
+    storeTheme(next)
   }, [])
 
   const toggleTheme = useCallback(() => {
-    setThemeState((current) => (current === "dark" ? "light" : "dark"))
+    setThemeState((current) => {
+      const next: AppTheme = current === "dark" ? "light" : "dark"
+      storeTheme(next)
+      return next
+    })
   }, [])
 
   return (

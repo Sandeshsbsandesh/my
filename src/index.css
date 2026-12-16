@@ -1782,29 +1782,8 @@
   }
 }
 
-/* Workspace / CRM light–dark shell */
+/* Workspace / CRM shell. Light until the user switches. */
 .app-shell {
-  color-scheme: dark;
-  --app-canvas: #12141c;
-  --app-panel: #1a1d27;
-  --app-card: #232632;
-  --app-input: #12141c;
-  --app-ink: #f4f1ea;
-  --app-muted: rgba(244, 241, 234, 0.48);
-  --app-faint: rgba(244, 241, 234, 0.32);
-  --app-border: rgba(255, 255, 255, 0.1);
-  --app-soft: rgba(255, 255, 255, 0.05);
-  --app-soft-2: rgba(255, 255, 255, 0.08);
-  --app-hover: rgba(255, 255, 255, 0.14);
-  --app-active-bg: #ffffff;
-  --app-active-fg: #12141c;
-  --app-chip: #ddd6f5;
-  --app-chip-ink: #1c1f2a;
-  background: var(--app-canvas);
-  color: var(--app-ink);
-}
-
-.app-shell[data-theme="light"] {
   color-scheme: light;
   --app-canvas: #e6e2d8;
   --app-panel: #f7f4ee;
@@ -1819,6 +1798,27 @@
   --app-hover: rgba(28, 31, 42, 0.1);
   --app-active-bg: #1c1f2a;
   --app-active-fg: #f7f4ee;
+  --app-chip: #ddd6f5;
+  --app-chip-ink: #1c1f2a;
+  background: var(--app-canvas);
+  color: var(--app-ink);
+}
+
+.app-shell[data-theme="dark"] {
+  color-scheme: dark;
+  --app-canvas: #12141c;
+  --app-panel: #1a1d27;
+  --app-card: #232632;
+  --app-input: #12141c;
+  --app-ink: #f4f1ea;
+  --app-muted: rgba(244, 241, 234, 0.48);
+  --app-faint: rgba(244, 241, 234, 0.32);
+  --app-border: rgba(255, 255, 255, 0.1);
+  --app-soft: rgba(255, 255, 255, 0.05);
+  --app-soft-2: rgba(255, 255, 255, 0.08);
+  --app-hover: rgba(255, 255, 255, 0.14);
+  --app-active-bg: #ffffff;
+  --app-active-fg: #12141c;
   --app-chip: #ddd6f5;
   --app-chip-ink: #1c1f2a;
 }
