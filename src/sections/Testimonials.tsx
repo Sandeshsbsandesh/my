@@ -139,7 +139,7 @@ function TestimonialCard({ item, index }: { item: Testimonial; index: number }) 
   )
 }
 
-/** Compact homepage testimonials — three animated quotes in one row. */
+/** Compact homepage testimonials — animated client notes in a responsive grid. */
 export function Testimonials() {
   return (
     <section id="testimonials" className="scroll-mt-20 border-b border-line bg-paper" aria-label="Testimonials">
@@ -187,7 +187,7 @@ export function Testimonials() {
           </ul>
         </div>
 
-        <div className="relative mt-7 grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 md:gap-4">
+        <div className="relative mt-7 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 md:gap-4">
           {testimonials.map((item, index) => (
             <TestimonialCard key={item.id} item={item} index={index} />
           ))}

@@ -791,7 +791,7 @@ export const faqs = [
   },
   {
     q: "Does Zebriyo have customer feedback or testimonials?",
-    a: "Yes. Published client testimonials are on zebriyo.com/testimonials and the homepage #testimonials section — including Shobhaamma Charitable Foundation (website), pretty_glitzz collections (digital marketing), and Urbanease (AI Sales Agent). Submit more feedback at zebriyo.com/feedback. Sample layouts on /work are placeholders, not client case studies.",
+    a: "Yes. Published client testimonials are on zebriyo.com/testimonials and the homepage #testimonials section — including Shobhaamma Charitable Foundation and Veerabhadreshwara Temple Trust – Avargolla (websites), pretty_glitzz collections (digital marketing), and Urbanease (AI Sales Agent). Submit more feedback at zebriyo.com/feedback. Sample layouts on /work are placeholders, not client case studies.",
   },
   {
     q: "Is Zebriyo a digital marketing agency?",

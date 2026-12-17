@@ -9,7 +9,7 @@ import { site } from "../data/site"
 
 const TITLE = "Zebriyo Client Testimonials & Feedback | Zebriyo Digital Solutions"
 const DESCRIPTION =
-  "Real client feedback for Zebriyo Digital Solutions (Bengaluru): websites, digital marketing, and AI Sales Agent. Quotes from Shobhaamma Charitable Foundation, pretty_glitzz collections, and Urbanease — plus a link to submit feedback."
+  "Real client feedback for Zebriyo Digital Solutions (Bengaluru): websites, digital marketing, and AI Sales Agent. Quotes from Shobhaamma Charitable Foundation, Veerabhadreshwara Temple Trust (Avargolla), pretty_glitzz collections, and Urbanease — plus a link to submit feedback."
 
 function jsonLd() {
   const url = absoluteUrl("/testimonials")

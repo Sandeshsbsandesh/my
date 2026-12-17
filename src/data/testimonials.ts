@@ -48,4 +48,16 @@ export const testimonials: Testimonial[] = [
     initials: "UE",
     about: "AI Sales Agent",
   },
+  {
+    id: "avrgola",
+    href: "https://avrgola.com/",
+    tagline: "Temple site live for devotees in Avargolla",
+    quote:
+      "We needed a clear temple website for darshan timings, contact, and updates. Zebriyo built it for Veerabhadreshwara Temple Trust — Avargolla, and devotees can open it on their phone.",
+    name: "Veerabhadreshwara Temple Trust",
+    role: "Avargolla, Davanagere",
+    initials: "VT",
+    accent: true,
+    about: "Websites",
+  },
 ]
